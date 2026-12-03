@@ -14,6 +14,8 @@ Rules live in `rules/*.yaml` (a YAML list per file). `rules/drafts/` holds propo
   source: {doc: AGENTS.md, quote: "`make deploy` is allowed only after `make test` has passed in the same session."}
 ```
 
+**Tool names.** `on: issue_refund` matches `issue_refund`, `mcp__shop__issue_refund` (Claude Code, and `mcp-proxy --server shop`) and `shop.issue_refund`; the trace helpers match the same way.
+
 **Semantics.** A rule *objects* to a call when the tool matches `on`, `when` is true (or absent) and, if `require` is given, `require` is false. The decision is the strongest effect among the rules that object: `deny` > `ask` > `warn` > `allow`. A rule that raises an error at runtime objects with `deny` (fail closed); the gate refuses any rule that raises on a case.
 
 **Effects.** `deny` stops the call and tells the agent why. `ask` needs a human: Claude Code shows its permission prompt, `Guard.wrap` calls your `on_ask`, the MCP proxy (which has nobody to ask) refuses. `warn` lets the call through with a message.
@@ -22,7 +24,7 @@ Rules live in `rules/*.yaml` (a YAML list per file). `rules/drafts/` holds propo
 
 ## Expressions
 
-A sandboxed subset of Python: `and or not`, comparisons, `in`, `is None`, arithmetic, literals, lists/tuples, conditional expressions, generator expressions and list comprehensions. No imports, no lambdas, no method calls (only the helpers below can be called), no names that start with `_`. Field access is **null-safe**: `args.a.b.c` and `last("x").result.total` are `None` when anything along the way is missing, never an error.
+A sandboxed subset of Python: `and or not`, comparisons, `in`, `is None`, arithmetic, literals, lists/tuples, conditional expressions, generator expressions and list comprehensions. No imports, no lambdas, no method calls (only the helpers below can be called), no names that start with `_`, no `%` formatting; `*` repetition is capped, and each rule gets one second per call. Field access is **null-safe**: `args.a.b.c` and `last("x").result.total` are `None` when anything along the way is missing, never an error.
 
 | name | value |
 |---|---|
@@ -55,7 +57,7 @@ A sandboxed subset of Python: `and or not`, comparisons, `in`, `is None`, arithm
 | `since(tool, regex, then_tool, then_regex=None)` | a `then_tool` call came after the last `tool`/`regex` call |
 | `any_arg(regex)` | regex found anywhere in this call's arguments |
 
-`result` is what the tool returned, when the integration knows it: Claude Code `PostToolUse` (`tool_response`), the MCP proxy (`structuredContent` or `content`), `Guard.wrap` (the return value), and recorded traces (`tool_result` blocks, OpenAI `role: tool` messages).
+`result` is what the tool returned, when the integration knows it: Claude Code `PostToolUse` (`tool_response`; `PostToolUseFailure` records `{failed: true, error}`), the MCP proxy (`structuredContent` or `content`), `Guard.wrap` (the return value), and recorded traces (`tool_result` blocks, OpenAI `role: tool` messages).
 
 Prefer exact arguments (`order_id=args.order_id`) to regexes over ids: `called("get_order", "W-104")` also matches `W-1042`.
 

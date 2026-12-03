@@ -94,24 +94,33 @@ def glob(value: Any, pattern: str) -> bool:
     return fnmatch.fnmatchcase(_s(value), pattern)
 
 
+def _norm_path(p: str) -> str:
+    # POSIX normpath keeps exactly two leading slashes ("//etc"); the kernel does not
+    return re.sub(r"^/+", "/", posixpath.normpath(os.path.expanduser(p)))
+
+
 def path_under(path: Any, *roots: str) -> bool:
     """True when ``path`` normalises to a location inside one of ``roots``."""
     p = _s(path)
     if not p:
         return False
-    p = posixpath.normpath(os.path.expanduser(p))
+    p = _norm_path(p)
     for root in roots:
-        r = posixpath.normpath(os.path.expanduser(root))
+        r = _norm_path(root)
         if p == r or p.startswith(r.rstrip("/") + "/"):
             return True
     return False
 
 
 def domain(url: Any) -> str:
-    u = _s(url).strip()
+    # browsers and curl read a backslash as "/": http://evil.example<backslash>@pypi.org goes to evil.example
+    u = _s(url).strip().replace("\\", "/")
     if "://" not in u:
         u = "http://" + u
-    return (urlparse(u).hostname or "").lower()
+    try:
+        return (urlparse(u).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
 
 
 def domain_in(url: Any, *allowed: str) -> bool:
@@ -120,7 +129,7 @@ def domain_in(url: Any, *allowed: str) -> bool:
 
 
 def urls(value: Any) -> list[str]:
-    return re.findall(r"https?://[^\s'\"<>)]+", _s(value))
+    return re.findall(r"(?:https?|ftp|file)://[^\s'\"<>)]+", _s(value), re.IGNORECASE)
 
 
 def emails(value: Any) -> list[str]:
@@ -128,11 +137,22 @@ def emails(value: Any) -> list[str]:
 
 
 def number(value: Any, default: float = 0.0) -> float:
-    try:
+    """A number from a value: 12, "12.5", "$1,000", "0x3e8", "about 40 days" -> 40."""
+    if isinstance(value, bool):
         return float(value)
-    except (TypeError, ValueError):
-        m = re.search(r"-?\d+(?:\.\d+)?", _s(value))
-        return float(m.group()) if m else default
+    if isinstance(value, (int, float)):
+        return float(value)
+    s = _s(value).strip()
+    m = re.fullmatch(r"[-+]?0[xX][0-9a-fA-F]+", s)
+    if m:
+        return float(int(s, 16))
+    m = re.search(r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", s)
+    if not m:
+        return default
+    try:
+        return float(m.group().replace(",", ""))
+    except ValueError:
+        return default
 
 
 def words(value: Any) -> int:
@@ -144,9 +164,32 @@ def lower(value: Any) -> str:
     return _s(value).lower()
 
 
+def tool_names(tool: str) -> list[str]:
+    """A tool's name and its bare form. MCP tools reach rules under several names:
+    ``issue_refund`` (direct), ``shop.issue_refund`` (mcp-proxy --server shop) and
+    ``mcp__shop__issue_refund`` (Claude Code). A rule for ``issue_refund`` covers all three."""
+    names = [tool]
+    m = re.fullmatch(r"mcp__[^_].*?__(.+)", tool) or re.fullmatch(r"[\w-]+\.(.+)", tool)
+    if m:
+        names.append(m.group(1))
+    return names
+
+
+def tool_matches(tool: str, pattern: str) -> bool:
+    return any(fnmatch.fnmatchcase(n, pattern) for n in tool_names(tool))
+
+
+def _mul(a: Any, b: Any) -> Any:
+    """``*`` with a size cap, so a rule cannot allocate gigabytes ("x" * 10**10)."""
+    for seq, n in ((a, b), (b, a)):
+        if isinstance(seq, (str, list, tuple)) and isinstance(n, int) and len(seq) * n > 100_000:
+            raise RuleExpressionError("repetition too large")
+    return a * b
+
+
 def _make_trace_helpers(env: Env) -> dict[str, Callable[..., Any]]:
     def _match(c: Call, tool_glob: str, pattern: str | None, where: dict) -> bool:
-        if not fnmatch.fnmatchcase(c.tool, tool_glob):
+        if not tool_matches(c.tool, tool_glob):
             return False
         if pattern is not None and re.search(pattern, c.text(), re.IGNORECASE) is None:
             return False
@@ -210,7 +253,7 @@ VARIABLES = ("tool", "args", "trace", "ctx", "True", "False", "None")
 
 _ALLOWED_NODES = (
     ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.UnaryOp, ast.Not, ast.USub,
-    ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod,
+    ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div,
     ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.In, ast.NotIn,
     ast.Is, ast.IsNot, ast.Call, ast.Name, ast.Load, ast.Constant, ast.Attribute,
     ast.Subscript, ast.List, ast.Tuple, ast.IfExp, ast.comprehension,
@@ -236,6 +279,13 @@ class _SafeAccess(ast.NodeTransformer):
             ast.Call(func=ast.Name("_get", ast.Load()), args=[node.value, ast.Constant(node.attr)], keywords=[]),
             node)
 
+    def visit_BinOp(self, node: ast.BinOp) -> ast.AST:
+        self.generic_visit(node)
+        if isinstance(node.op, ast.Mult):
+            return ast.copy_location(
+                ast.Call(func=ast.Name("_mul", ast.Load()), args=[node.left, node.right], keywords=[]), node)
+        return node
+
     def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
         self.generic_visit(node)
         if isinstance(node.slice, ast.Slice):
@@ -260,6 +310,7 @@ class Expr:
             ctx=wrap(env.ctx),
         )
         scope["_get"] = _get
+        scope["_mul"] = _mul
         scope["__builtins__"] = {}
         # one namespace as globals, so generator expressions see the helpers too
         return eval(self.code, scope)  # noqa: S307 - whitelisted AST
@@ -290,8 +341,12 @@ def compile_expr(source: str) -> Expr:
             if node.id not in known:
                 raise RuleExpressionError(f"unknown name '{node.id}'")
             names.add(node.id)
-        if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
+        if isinstance(node, ast.Call) and not (
+            isinstance(node.func, ast.Name) and node.func.id in set(HELPERS) | set(TRACE_HELPERS)
+        ):
             raise RuleExpressionError("only helper functions can be called")
+        if isinstance(node, ast.Name) and node.id.startswith("_"):
+            raise RuleExpressionError(f"name '{node.id}' is not allowed")
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and len(node.value) > 2000:
             raise RuleExpressionError("string constant too long")
     tree = ast.fix_missing_locations(_SafeAccess().visit(tree))

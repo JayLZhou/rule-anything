@@ -1,6 +1,6 @@
 """Put the guard in front of real agents.
 
-* Claude Code: ``PreToolUse`` / ``PostToolUse`` hooks (``rule-anything hook claude-code``)
+* Claude Code: ``PreToolUse`` / ``PostToolUse`` / ``PostToolUseFailure`` hooks (``rule-anything hook claude-code``)
 * Any MCP client: wrap any MCP server (``rule-anything mcp-proxy -- <server command>``)
 * Any MCP client: ask the rules directly (``rule-anything mcp``)
 * Python agents: ``Guard.wrap`` (see guard.py)
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 import threading
@@ -18,45 +19,71 @@ from typing import Any, TextIO
 
 from . import __version__
 from .guard import Guard
-from .project import Project, ProjectError
+from .project import CONFIG, STATE, Project
 
 # --------------------------------------------------------------------------- Claude Code
 
 
-def claude_code_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
-    """Handle one Claude Code hook event. Returns the process exit code.
+def _find_root(start: str) -> Path | None:
+    """The nearest folder with a rule-anything.yaml, without parsing anything."""
+    p = Path(start).resolve()
+    for d in [p, *p.parents]:
+        if (d / CONFIG).exists():
+            return d
+    return None
 
-    PreToolUse: emits ``deny`` or ``ask`` when a rule objects, a system message
-    for ``warn``, and nothing at all otherwise (so Claude Code's own permission
-    settings still apply: rule-anything never approves a call on its own).
-    PostToolUse: adds the call that ran to the session's trace.
+
+def claude_code_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout, root: str | None = None) -> int:
+    """Handle one Claude Code hook event. Always exits 0; decisions travel as JSON.
+
+    The workspace is ``root`` (``setup`` writes it into the hook command), else
+    ``$CLAUDE_PROJECT_DIR``, else the event's cwd. It is never taken from the cwd when
+    a root is known: the agent's ``cd`` must not be able to pick another rule set.
+
+    PreToolUse: emits ``deny`` or ``ask`` when a rule objects, a system message for
+    ``warn``, and nothing at all otherwise, so Claude Code's own permission settings
+    still apply: rule-anything never approves a call on its own. If anything goes
+    wrong while rules are enforced, the call is denied (fail closed).
+    PostToolUse / PostToolUseFailure: add the call and its result (or error) to the trace.
     """
+    raw = stdin.read()
     try:
-        event = json.load(stdin)
-    except json.JSONDecodeError:
-        return 0
+        event = json.loads(raw)
+        if not isinstance(event, dict):
+            raise ValueError("hook input is not a JSON object")
+    except ValueError:
+        event = {}
     name = event.get("hook_event_name", "PreToolUse")
-    cwd = event.get("cwd") or os.getcwd()
+    base = root or os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or os.getcwd()
+    ws = _find_root(base)
+    if ws is None:
+        return 0  # no workspace at all: nothing to enforce
+    enforced = (ws / STATE / "enabled.json").exists()
     try:
-        project = Project.find(cwd)
-    except ProjectError:
-        return 0
-    session = f"claude-{event.get('session_id', 'default')}"
-    tool = str(event.get("tool_name", ""))
-    args = event.get("tool_input") or {}
-    try:
+        if not event:
+            raise ValueError("unreadable hook input")
+        project = Project.open(ws)
         guard = Guard(project)
+        session = f"claude-{event.get('session_id', 'default')}"
+        tool = str(event.get("tool_name", ""))
+        args = event.get("tool_input") or {}
+        if not isinstance(args, dict):
+            args = {"input": args}
         if name == "PostToolUse":
-            result = event.get("tool_response")
-            if isinstance(result, str) and len(result) > 20000:
-                result = result[:20000]
-            guard.record(tool, args, session, result=result)
+            guard.record(tool, args, session, result=event.get("tool_response"))
+            return 0
+        if name == "PostToolUseFailure":
+            err = event.get("error") or event.get("tool_response") or "tool call failed"
+            guard.record(tool, args, session, result={"failed": True, "error": err})
+            return 0
+        if name != "PreToolUse":
             return 0
         d = guard.check(tool, args, session=session, record=False, agent="claude-code",
-                        ctx={"cwd": cwd})
-    except Exception as e:  # fail closed only when rules are enforced
-        if project.is_enabled():
-            _emit(stdout, "deny", f"rule-anything could not evaluate this call: {e}")
+                        ctx={"cwd": event.get("cwd") or ""})
+    except Exception as e:
+        if enforced:
+            _emit(stdout, "deny", f"rule-anything could not evaluate this call ({type(e).__name__}: {e}); "
+                                  "denying because rules are enforced")
         return 0
     if d.decision in ("deny", "ask"):
         _emit(stdout, d.decision, f"rule-anything: {d.verdict.reason()}")
@@ -79,11 +106,15 @@ def setup_claude_code(root: Path, command: str = "rule-anything") -> Path:
     settings.parent.mkdir(parents=True, exist_ok=True)
     data: dict[str, Any] = json.loads(settings.read_text()) if settings.exists() else {}
     hooks = data.setdefault("hooks", {})
-    cmd = f"{command} hook claude-code"
-    for ev in ("PreToolUse", "PostToolUse"):
+    # pin the workspace: the agent's current directory must not choose the rules
+    cmd = f"{command} hook claude-code --dir {shlex.quote(str(root.resolve()))}"
+    for ev in ("PreToolUse", "PostToolUse", "PostToolUseFailure"):
         groups = hooks.setdefault(ev, [])
-        if not any(h.get("command") == cmd for g in groups for h in g.get("hooks", [])):
-            groups.append({"matcher": "*", "hooks": [{"type": "command", "command": cmd}]})
+        for g in groups:  # drop entries from an older setup
+            g["hooks"] = [h for h in g.get("hooks", [])
+                          if not str(h.get("command", "")).startswith(f"{command} hook claude-code")]
+        groups[:] = [g for g in groups if g.get("hooks")]
+        groups.append({"matcher": "*", "hooks": [{"type": "command", "command": cmd, "timeout": 30}]})
     settings.write_text(json.dumps(data, indent=2) + "\n")
     skill = root / ".claude" / "skills" / "rule-anything" / "SKILL.md"
     skill.parent.mkdir(parents=True, exist_ok=True)
@@ -205,7 +236,7 @@ def mcp_proxy(project: Project, command: list[str], session: str | None = None, 
     """
     guard = Guard(project)
     session = session or f"mcp-{os.getpid()}"
-    prefix = f"{server}." if server else ""
+    prefix = f"mcp__{server}__" if server else ""  # same names Claude Code gives MCP tools
     child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
     lock = threading.Lock()
 
@@ -214,7 +245,7 @@ def mcp_proxy(project: Project, command: list[str], session: str | None = None, 
             stdout.write(line if line.endswith("\n") else line + "\n")
             stdout.flush()
 
-    pending: dict[Any, tuple[str, dict]] = {}
+    pending: dict[Any, str] = {}  # JSON-RPC id -> reserved call id in the trace
 
     def pump() -> None:
         assert child.stdout is not None
@@ -224,10 +255,14 @@ def mcp_proxy(project: Project, command: list[str], session: str | None = None, 
             except json.JSONDecodeError:
                 msg = None
             if isinstance(msg, dict) and msg.get("id") in pending and ("result" in msg or "error" in msg):
-                tool, targs = pending.pop(msg["id"])
+                cid = pending.pop(msg["id"])
                 res = msg.get("result") or {}
-                if not res.get("isError") and "error" not in msg:
-                    guard.record(tool, targs, session, result=res.get("structuredContent") or res.get("content"))
+                if "error" in msg:
+                    guard.complete(session, cid, error=msg["error"])
+                elif res.get("isError"):
+                    guard.complete(session, cid, error=res.get("content"))
+                else:
+                    guard.complete(session, cid, result=res.get("structuredContent") or res.get("content"))
             write(line)
 
     t = threading.Thread(target=pump, daemon=True)
@@ -238,16 +273,32 @@ def mcp_proxy(project: Project, command: list[str], session: str | None = None, 
             msg = json.loads(line)
         except json.JSONDecodeError:
             msg = None
+        if isinstance(msg, list):  # JSON-RPC batch: never let a tools/call slip through unchecked
+            if any(isinstance(m, dict) and m.get("method") == "tools/call" for m in msg):
+                write(json.dumps([json.loads(_rpc_error(m.get("id"), -32600,
+                                  "rule-anything: batched tools/call is not allowed; send calls one by one"))
+                                  for m in msg if isinstance(m, dict) and "id" in m]))
+                continue
         if isinstance(msg, dict) and msg.get("method") == "tools/call":
             p = msg.get("params") or {}
             tool = prefix + str(p.get("name", ""))
             targs = p.get("arguments") or {}
-            d = guard.check(tool, targs, session=session, agent="mcp-proxy", record=False)
+            if not isinstance(targs, dict):
+                targs = {"input": targs}
+            try:
+                # reserve the call in the trace in the same step as the decision, so two
+                # calls in flight cannot both pass a once-only rule
+                d = guard.check(tool, targs, session=session, agent="mcp-proxy", record=True)
+            except Exception as e:  # fail closed
+                write(_rpc_result(msg.get("id"), _text(f"Blocked by rule-anything: could not evaluate ({e})",
+                                                       is_error=True)))
+                continue
             if not d.allowed:
                 write(_rpc_result(msg.get("id"), _text(
                     f"Blocked by rule-anything ({d.decision}): {d.verdict.reason()}", is_error=True)))
                 continue
-            pending[msg.get("id")] = (tool, targs)
+            if d.call_id:
+                pending[msg.get("id")] = d.call_id
         try:
             child.stdin.write(line)
             child.stdin.flush()

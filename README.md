@@ -110,7 +110,7 @@ rule-anything replay traces/risky-chat.json       # OpenAI-format trace, rules r
 
 **3 · gate.** Six checks, below. Nothing is enabled until all pass.
 
-**4 · enable.** The gated rules are **frozen into a snapshot**. Editing `rules/` changes nothing at runtime until the edit passes the gate and is enabled again, so a half-written rule can never fail open or block production.
+**4 · enable.** `enable` runs the gate itself (it never trusts a stored result an agent could forge), then **freezes the rules into a snapshot**. Editing `rules/` changes nothing at runtime until the edit passes the gate and is enabled again, so a half-written rule can never fail open or block production.
 
 **5 · audit.** Every decision goes to a hash-chained `audit.jsonl`. `why` explains one with the rule's condition and the policy sentence; `drift` shows which past decisions a rule change would flip; `fuzz` finds risky calls nobody has a rule for; `record` turns new agent sessions into known-good cases.
 
@@ -118,7 +118,7 @@ A rule looks like this:
 
 ```yaml
 - id: refund-within-order-total
-  on: "*issue_refund"                       # tool name or glob (bare MCP tool or shop.issue_refund)
+  on: issue_refund                          # tool name or glob; also matches mcp__shop__issue_refund
   require: number(args.amount) <= number(last("*get_order", order_id=args.order_id).result.total)
   effect: deny                              # deny | ask (a human approves) | warn
   message: Look the order up first; a refund cannot exceed the order total.
@@ -158,7 +158,7 @@ Conditions are a sandboxed, Python-like language (no imports, no attribute escap
 rule-anything setup claude-code
 ```
 
-Adds `PreToolUse` / `PostToolUse` hooks and a skill to `.claude/`. `deny` and `ask` go back to Claude with the rule and its source; `warn` shows as a system message. rule-anything **never approves** a call: when it has no objection it stays silent, so your permission settings still apply. `PostToolUse` records what each tool returned, for rules that read results.
+Adds `PreToolUse` / `PostToolUse` / `PostToolUseFailure` hooks and a skill to `.claude/`, pinned to this workspace (the agent's `cd` cannot pick other rules). `deny` and `ask` go back to Claude with the rule and its source; `warn` shows as a system message. rule-anything **never approves** a call: when it has no objection it stays silent, so your permission settings still apply. If anything goes wrong while rules are enforced, it denies. The post hooks record what each tool returned, or that it failed.
 
 </td>
 <td width="50%" valign="top">
@@ -206,6 +206,13 @@ Raises `RuleViolation` on `deny`; `ask` goes to your approver.
 <p align="center">
   <img src="assets/demo-hook.svg" width="92%" alt="Claude Code hook denying a force-push, and rule-anything why explaining the decision">
 </p>
+
+## ⚠️ Limits
+
+- rule-anything checks **tool calls**, not text the agent writes to the user. Clauses about tone or explanations are waived, with a reason, not enforced.
+- Rules are as good as their cases. The gate proves each rule is pinned down by the cases you have; `fuzz` and `record` help you find the cases you lack.
+- Claude Code may run several tool calls in parallel and reports what ran only afterwards (`PostToolUse`), so two parallel calls can both pass a once-only rule there. The MCP proxy and `Guard.wrap` reserve each call in the trace when they allow it, so they do not have this gap.
+- The one-second time limit per rule uses `SIGALRM`: it applies in the main thread on Linux and macOS.
 
 ## 📦 Examples
 

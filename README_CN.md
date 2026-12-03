@@ -110,7 +110,7 @@ rule-anything replay traces/risky-chat.json       # OpenAI 格式 trace，规则
 
 **3 · gate 门禁。** 六项检查，见下文。全部通过之前什么都不会启用。
 
-**4 · enable 启用。** 通过门禁的规则被**冻结为快照**。修改 `rules/` 不会影响运行时，直到修改再次通过门禁并重新启用；写到一半的规则既不会放行危险操作，也不会挡住正常业务。
+**4 · enable 启用。** `enable` 会自己重跑一遍门禁（不信任 agent 可能伪造的历史结果），然后把规则**冻结为快照**。修改 `rules/` 不会影响运行时，直到修改再次通过门禁并重新启用；写到一半的规则既不会放行危险操作，也不会挡住正常业务。
 
 **5 · audit 审计。** 每个决定都写入哈希链 `audit.jsonl`。`why` 用规则条件和政策原句解释某个决定；`drift` 显示一次规则修改会翻转哪些历史决定；`fuzz` 找出没有规则管的危险调用；`record` 把新的 agent 会话变成"已知正常"的用例。
 
@@ -118,7 +118,7 @@ rule-anything replay traces/risky-chat.json       # OpenAI 格式 trace，规则
 
 ```yaml
 - id: refund-within-order-total
-  on: "*issue_refund"                       # 工具名或通配（裸 MCP 工具或 shop.issue_refund）
+  on: issue_refund                          # 工具名或通配；也匹配 mcp__shop__issue_refund
   require: number(args.amount) <= number(last("*get_order", order_id=args.order_id).result.total)
   effect: deny                              # deny | ask（需人工批准）| warn
   message: Look the order up first; a refund cannot exceed the order total.
@@ -158,7 +158,7 @@ rule-anything replay traces/risky-chat.json       # OpenAI 格式 trace，规则
 rule-anything setup claude-code
 ```
 
-在 `.claude/` 中加入 `PreToolUse` / `PostToolUse` hooks 和一个 skill。`deny` 和 `ask` 连同规则与出处返回给 Claude；`warn` 显示为系统消息。rule-anything **从不替你批准**调用：没有异议时保持沉默，你原有的权限设置照常生效。`PostToolUse` 记录每个工具的返回值，供读取结果的规则使用。
+在 `.claude/` 中加入 `PreToolUse` / `PostToolUse` / `PostToolUseFailure` hooks 和一个 skill，并固定到当前工作区（agent `cd` 到别处也换不了规则）。`deny` 和 `ask` 连同规则与出处返回给 Claude；`warn` 显示为系统消息。rule-anything **从不替你批准**调用：没有异议时保持沉默，你原有的权限设置照常生效。规则已启用时，任何内部出错都按拒绝处理。post hooks 记录每个工具的返回值或失败信息。
 
 </td>
 <td width="50%" valign="top">
@@ -206,6 +206,13 @@ def issue_refund(order_id, amount): ...
 <p align="center">
   <img src="assets/demo-hook.svg" width="92%" alt="Claude Code hook 拒绝 force-push，rule-anything why 解释该决定">
 </p>
+
+## ⚠️ 局限
+
+- rule-anything 检查的是**工具调用**，不是 agent 写给用户的文字。关于语气、解释的条款只能写明理由豁免，无法强制。
+- 规则的可靠程度取决于用例。门禁证明的是：现有用例把每条规则都钉住了；`fuzz` 和 `record` 帮你找缺的用例。
+- Claude Code 可能并行执行多个工具调用，而且只在执行之后（`PostToolUse`）才告知结果，所以两个并行调用可能同时通过"只能一次"的规则。MCP 代理和 `Guard.wrap` 在放行时就把调用预占进 trace，没有这个缺口。
+- 每条规则 1 秒的时限依赖 `SIGALRM`：只在 Linux / macOS 的主线程生效。
 
 ## 📦 例子
 

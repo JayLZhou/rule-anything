@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-import fnmatch
+import contextlib
 import hashlib
+import signal
+import threading
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -11,7 +13,35 @@ from typing import Any, Iterable
 
 import yaml
 
-from .dsl import Call, Env, Expr, RuleExpressionError, compile_expr
+from .dsl import Call, Env, Expr, RuleExpressionError, compile_expr, tool_matches
+
+RULE_TIME_LIMIT = 1.0  # seconds one rule may take on one call (main thread only)
+
+
+class RuleTimeout(Exception):
+    pass
+
+
+@contextlib.contextmanager
+def alarm():
+    """Yield ``arm(seconds)``: interrupt a runaway rule (catastrophic regex, huge loop)
+    after ``seconds``. Uses SIGALRM, so it only works in the main thread of a POSIX
+    process; elsewhere ``arm`` does nothing."""
+    usable = hasattr(signal, "setitimer") and threading.current_thread() is threading.main_thread()
+    if not usable:
+        yield lambda seconds: None
+        return
+
+    def handler(signum, frame):
+        raise RuleTimeout(f"rule took longer than {RULE_TIME_LIMIT}s")
+
+    old = signal.signal(signal.SIGALRM, handler)
+    try:
+        yield lambda seconds: signal.setitimer(signal.ITIMER_REAL, seconds)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
+
 
 EFFECTS = ("allow", "warn", "ask", "deny")
 RANK = {e: i for i, e in enumerate(EFFECTS)}
@@ -52,7 +82,7 @@ class Rule:
 
     # ---------------------------------------------------------------- evaluation
     def applies_to(self, tool: str) -> bool:
-        return any(fnmatch.fnmatchcase(tool, p) for p in self.on)
+        return any(tool_matches(tool, p) for p in self.on)
 
     def violated(self, env: Env) -> bool:
         """True when this rule objects to ``env.call``."""
@@ -162,15 +192,20 @@ class RuleSet:
         env = Env(call=call, trace=list(trace or []), ctx=dict(ctx or {}))
         hit: list[Rule] = []
         errors: list[str] = []
-        for r in self.rules:
-            try:
-                if r.violated(env):
-                    hit.append(r)
-            except Exception as e:  # a broken rule fails closed at runtime; the gate refuses it
-                errors.append(f"{r.id}: {type(e).__name__}: {e}")
-                r2 = Rule(id=r.id, on=r.on, effect="deny", message=f"rule raised {type(e).__name__}: {e}",
-                          source=r.source, file=r.file)
-                hit.append(r2)
+        with alarm() as arm:
+            for r in self.rules:
+                try:
+                    arm(RULE_TIME_LIMIT)
+                    try:
+                        v = r.violated(env)
+                    finally:
+                        arm(0)
+                    if v:
+                        hit.append(r)
+                except Exception as e:  # a broken rule fails closed at runtime; the gate refuses it
+                    errors.append(f"{r.id}: {type(e).__name__}: {e}")
+                    hit.append(Rule(id=r.id, on=r.on, effect="deny",
+                                    message=f"rule raised {type(e).__name__}: {e}", source=r.source, file=r.file))
         decision = "allow"
         for r in hit:
             if RANK[r.effect] > RANK[decision]:

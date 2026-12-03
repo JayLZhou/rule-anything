@@ -21,6 +21,7 @@ from __future__ import annotations
 import ast
 import copy
 import json
+import re
 import shutil
 import tempfile
 import time
@@ -84,15 +85,41 @@ def run_cases(rs: RuleSet, cs: list[Case], errors: list[str] | None = None
 
 
 def covers(rule: Rule, clause) -> bool:
-    if rule.source.clause:
-        return rule.source.clause == clause.id
+    """A rule covers a clause when it quotes (most of) that clause.
+
+    The quote must lie inside the clause and span at least 60% of it, so one rule
+    quoting a long passage cannot cover every clause in it, and a rule quoting
+    "never" covers nothing. ``source.clause`` must agree with the quote."""
     q = normalize(rule.source.quote)
     t = normalize(clause.text)
-    if len(q) < 12:
-        return False
     if rule.source.doc and rule.source.doc != clause.doc:
         return False
-    return q in t or t in q
+    if rule.source.clause and rule.source.clause != clause.id:
+        return False
+    return len(q) >= min(12, len(t)) and q in t and len(q) >= 0.6 * len(t)
+
+
+def _drop_terms(source: str) -> list[tuple[str, str]]:
+    """Every expression obtained by removing one term of one and/or, at any depth."""
+    tree = ast.parse(source, mode="eval")
+    n_ops = [len(n.values) for n in ast.walk(tree) if isinstance(n, ast.BoolOp)]
+    out = []
+    for i, n_vals in enumerate(n_ops):
+        for k in range(n_vals):
+            t = ast.parse(source, mode="eval")
+            target = [n for n in ast.walk(t) if isinstance(n, ast.BoolOp)][i]
+            dropped = ast.unparse(target.values[k])
+
+            class Drop(ast.NodeTransformer):
+                def visit_BoolOp(self, node):
+                    if node is target:
+                        rest = node.values[:k] + node.values[k + 1:]
+                        node = rest[0] if len(rest) == 1 else ast.BoolOp(op=node.op, values=rest)
+                    return self.generic_visit(node)
+
+            new = ast.fix_missing_locations(Drop().visit(t))
+            out.append((dropped[:40], ast.unparse(new)))
+    return out
 
 
 def mutants(rule: Rule) -> list[tuple[str, Rule | None, bool]]:
@@ -112,14 +139,10 @@ def mutants(rule: Rule) -> list[tuple[str, Rule | None, bool]]:
         m = copy.copy(rule)
         setattr(m, attr, compile_expr(f"not ({expr.source})"))
         out.append((f"negate-{attr}", m, True))
-        tree = ast.parse(expr.source, mode="eval").body
-        if isinstance(tree, ast.BoolOp) and len(tree.values) > 1:
-            for k, term in enumerate(tree.values):
-                rest = tree.values[:k] + tree.values[k + 1:]
-                node = rest[0] if len(rest) == 1 else ast.BoolOp(op=tree.op, values=rest)
-                m = copy.copy(rule)
-                setattr(m, attr, compile_expr(ast.unparse(node)))
-                out.append((f"drop-{attr}-term:{ast.unparse(term)[:40]}", m, True))
+        for label, src in _drop_terms(expr.source):
+            m = copy.copy(rule)
+            setattr(m, attr, compile_expr(src))
+            out.append((f"drop-{attr}-term:{label}", m, True))
     if rule.on != ["*"]:
         m = copy.copy(rule)
         m.on = ["*"]
@@ -155,6 +178,10 @@ def run_gate(project: Project, write: bool = True) -> GateResult:
         q = normalize(r.source.quote)
         if not q:
             probs.append(f"{r.id}: no source quote")
+            continue
+        cjk = re.search(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]", q)
+        if len(q) < (4 if cjk else 12) or (not cjk and len(q.split()) < 3):
+            probs.append(f"{r.id}: quote too short to identify a policy sentence: \"{r.source.quote}\"")
             continue
         pool = {r.source.doc: norm_texts[r.source.doc]} if r.source.doc in norm_texts else norm_texts
         if r.source.doc and r.source.doc not in norm_texts:

@@ -12,20 +12,19 @@ def test_shadow_until_enabled(example):
     g = Guard(p)
     d = g.check("Bash", {"command": "git push --force origin main"})
     assert d.decision == "allow" and d.verdict.decision == "deny" and not d.enforced
-    with pytest.raises(ProjectError):
-        p.enable()  # gate never ran
-    assert run_gate(p).passed
-    p.enable()
+    p.enable()  # runs the gate itself
     d = Guard(p).check("Bash", {"command": "git push --force origin main"})
     assert d.decision == "deny" and d.enforced
 
 
-def test_enable_refuses_stale_gate(example):
-    p = Project.open(example("coding-agent"))
-    run_gate(p)
-    (p.rules_dir / "git.yaml").write_text((p.rules_dir / "git.yaml").read_text() + "\n")
-    with pytest.raises(ProjectError):
+def test_enable_ignores_forged_gate_file(example):
+    p = Project.open(example("refund-desk"))
+    (p.rules_dir / "refunds.yaml").unlink()  # coverage and cases now fail
+    p.state.mkdir(exist_ok=True)
+    p.gate_path.write_text(json.dumps({"passed": True, "digest": p.digest()}))  # an agent forges it
+    with pytest.raises(ProjectError, match="does not pass"):
         p.enable()
+    assert not p.is_enabled()
 
 
 def test_snapshot_isolates_runtime_from_edits(example):

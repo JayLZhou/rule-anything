@@ -14,6 +14,8 @@
   source: {doc: AGENTS.md, quote: "`make deploy` is allowed only after `make test` has passed in the same session."}
 ```
 
+**工具名。** `on: issue_refund` 同时匹配 `issue_refund`、`mcp__shop__issue_refund`（Claude Code，以及 `mcp-proxy --server shop`）和 `shop.issue_refund`；会话轨迹辅助函数同样如此。
+
 **语义。** 当工具匹配 `on`、`when` 为真（或缺省），且（若给了 `require`）`require` 为假时，规则对该调用提出异议。最终决定取所有异议规则中最强的效果：`deny` > `ask` > `warn` > `allow`。运行时抛异常的规则按 `deny` 处理（fail closed）；门禁会拒绝任何在用例上抛异常的规则。
 
 **效果。** `deny` 阻止调用并告诉 agent 原因。`ask` 需要人：Claude Code 弹出权限确认，`Guard.wrap` 调用你的 `on_ask`，MCP 代理（中途无人可问）直接拒绝。`warn` 放行并附带提示。
@@ -22,7 +24,7 @@
 
 ## 表达式
 
-Python 的一个沙箱子集：`and or not`、比较、`in`、`is None`、算术、字面量、列表/元组、条件表达式、生成器表达式和列表推导。不能 import、不能 lambda、不能调用方法（只能调用下面的辅助函数）、不能用以 `_` 开头的名字。字段访问**空值安全**：`args.a.b.c`、`last("x").result.total` 在中间任何一级缺失时都是 `None`，不会报错。
+Python 的一个沙箱子集：`and or not`、比较、`in`、`is None`、算术、字面量、列表/元组、条件表达式、生成器表达式和列表推导。不能 import、不能 lambda、不能调用方法（只能调用下面的辅助函数）、不能用以 `_` 开头的名字、不能用 `%` 格式化；`*` 重复有上限，每条规则每次调用限时 1 秒。字段访问**空值安全**：`args.a.b.c`、`last("x").result.total` 在中间任何一级缺失时都是 `None`，不会报错。
 
 | 名字 | 值 |
 |---|---|
@@ -55,7 +57,7 @@ Python 的一个沙箱子集：`and or not`、比较、`in`、`is None`、算术
 | `since(tool, regex, then_tool, then_regex=None)` | 在最后一次 `tool`/`regex` 调用之后出现过 `then_tool` 调用 |
 | `any_arg(regex)` | 当前调用的参数中任意位置匹配正则 |
 
-`result` 是工具的返回值（接入方知道时才有）：Claude Code `PostToolUse`（`tool_response`）、MCP 代理（`structuredContent` 或 `content`）、`Guard.wrap`（函数返回值）、录制的 trace（`tool_result` 块、OpenAI `role: tool` 消息）。
+`result` 是工具的返回值（接入方知道时才有）：Claude Code `PostToolUse`（`tool_response`；`PostToolUseFailure` 记为 `{failed: true, error}`）、MCP 代理（`structuredContent` 或 `content`）、`Guard.wrap`（函数返回值）、录制的 trace（`tool_result` 块、OpenAI `role: tool` 消息）。
 
 对 id 优先用精确参数（`order_id=args.order_id`）而不是正则：`called("get_order", "W-104")` 也会匹配 `W-1042`。
 

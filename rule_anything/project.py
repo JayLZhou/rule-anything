@@ -198,12 +198,14 @@ class Project:
         return json.loads(self.enabled_path.read_text())
 
     def enable(self, force: bool = False) -> dict:
-        gate = json.loads(self.gate_path.read_text()) if self.gate_path.exists() else None
         if not force:
-            if not gate or not gate.get("passed"):
-                raise ProjectError("gate has not passed; run `rule-anything gate` first")
-            if gate.get("digest") != self.digest():
-                raise ProjectError("rules, cases, waivers or sources changed since the last gate; run it again")
+            # Re-run the gate here rather than trusting .rule-anything/gate.json: that
+            # file sits in the agent's working tree and anyone can write it.
+            from .gate import run_gate
+            res = run_gate(self)
+            if not res.passed:
+                failed = ", ".join(c.name for c in res.checks if not c.ok)
+                raise ProjectError(f"the gate does not pass ({failed}); run `rule-anything gate` to see why")
         rules = self.rules()
         info = {
             "digest": rules.digest(),

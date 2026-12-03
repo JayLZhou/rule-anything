@@ -401,7 +401,7 @@ def cmd_hook(a) -> int:
     if a.agent != "claude-code":
         print(f"unknown agent {a.agent}", file=sys.stderr)
         return 1
-    return claude_code_hook()
+    return claude_code_hook(root=a.dir)
 
 
 def cmd_mcp(a) -> int:
@@ -505,7 +505,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("agent", choices=["claude-code"])
     add("mcp", cmd_mcp, "MCP server: rule_check, rule_list, rule_explain, gate_status")
     sp = add("mcp-proxy", cmd_mcp_proxy, "wrap any MCP server; stop tool calls the rules forbid")
-    sp.add_argument("--server", help="prefix tool names as <server>.<tool> in rules")
+    sp.add_argument("--server", help="name tools mcp__<server>__<tool>, as Claude Code does")
     sp.add_argument("--session")
     sp.add_argument("command", nargs=argparse.REMAINDER)
     sp = add("setup", cmd_setup, "install for Claude Code (hooks + skill) or print MCP config")
