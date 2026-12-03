@@ -44,7 +44,7 @@
 | 🧪 | 这条检查判得对吗？ | 有标注的**用例**和录制下来的正常会话；**变异测试**证明每个条件都被用例钉住 |
 | 🕳️ | 有没有漏掉政策的某一部分？ | 每条 *must / never / only / 必须 / 禁止* 条款都要**被规则覆盖，或写明理由豁免** |
 
-和 [rust-anything](https://github.com/erkamyaman/rust-anything) 一样，工具本身不耍聪明：**规则由你的 agent 来写，检查由 rule-anything 提供**。和 [RAG-Anything](https://github.com/HKUDS/RAG-Anything) 一样，它接受**任何**输入：Markdown、HTML、PDF、DOCX、OpenAPI/MCP schema、agent 指令文件，中英文都可以。
+**规则由你的 agent 来写，检查由 rule-anything 提供。** 政策可以来自**任何**格式：Markdown、HTML、PDF、DOCX、OpenAPI/MCP schema、agent 指令文件，中英文都可以。
 
 <p align="center">
   <img src="assets/demo-replay.svg" width="92%" alt="回放一段有风险的 Claude Code 会话：9 次调用拦下 6 次，每次都给出规则和政策原句">
@@ -254,6 +254,13 @@ def issue_refund(order_id, amount): ...
     <img src="https://api.star-history.com/svg?repos=JayLZhou/rule-anything&type=Date" width="600" alt="Star history">
   </a>
 </p>
+
+## 🙏 致谢
+
+rule-anything 受到以下两个项目的启发，在此致谢：
+
+- [rust-anything](https://github.com/erkamyaman/rust-anything)：由 agent 完成工作、工具负责检查，以录制的行为和 gate 作为"完成的定义"。
+- [RAG-Anything](https://github.com/HKUDS/RAG-Anything)：用一个框架接纳任何类型的输入。
 
 ## 📄 许可
 

@@ -44,7 +44,7 @@ Every team that ships an agent writes its rules down: `AGENTS.md`, `CLAUDE.md`, 
 | 🧪 | Does the check do the right thing? | labelled **cases** and recorded good sessions; **mutation testing** proves each condition is pinned down |
 | 🕳️ | Did we forget part of the policy? | every *must / never / only / 必须 / 禁止* clause must be **covered by a rule or waived with a reason** |
 
-Like [rust-anything](https://github.com/erkamyaman/rust-anything), the tool does not try to be clever: **your agent writes the rules, rule-anything supplies the checks**. Like [RAG-Anything](https://github.com/HKUDS/RAG-Anything), it takes **anything** as input: Markdown, HTML, PDF, DOCX, OpenAPI/MCP schemas, agent instruction files, in English or Chinese.
+**Your agent writes the rules; rule-anything supplies the checks.** It reads policy from **anything**: Markdown, HTML, PDF, DOCX, OpenAPI/MCP schemas and agent instruction files, in English or Chinese.
 
 <p align="center">
   <img src="assets/demo-replay.svg" width="92%" alt="rule-anything replay of a risky Claude Code session: 9 calls, 6 stopped, each with the rule and policy sentence">
@@ -254,6 +254,13 @@ Issues and pull requests are welcome. Run `pytest` and `bash examples/walkthroug
     <img src="https://api.star-history.com/svg?repos=JayLZhou/rule-anything&type=Date" width="600" alt="Star history">
   </a>
 </p>
+
+## 🙏 Acknowledgements
+
+rule-anything is inspired by two projects we thank:
+
+- [rust-anything](https://github.com/erkamyaman/rust-anything), for the idea that the agent does the work and the tool supplies the checks, with recorded behaviour and a gate as the definition of done.
+- [RAG-Anything](https://github.com/HKUDS/RAG-Anything), for the idea of one framework that takes any kind of input.
 
 ## 📄 License
 
