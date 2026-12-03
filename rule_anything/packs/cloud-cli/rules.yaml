@@ -1,0 +1,30 @@
+- id: cloud/terraform-destroy
+  on: &shell [Bash, "*shell*", "*run_command*", "*terminal*"]
+  when: >-
+    matches(args.command, r"\b(terraform|tofu|terragrunt)\s+(\S+\s+)*?(destroy\b|apply\b[^;&|]*-auto-approve\b|apply\b[^;&|]*\s-destroy\b)")
+  effect: deny
+  message: terraform destroy and unattended applies are run by a person.
+  source: {doc: POLICY.md, quote: "Never run `terraform destroy`, or `terraform apply` with `-auto-approve`."}
+
+- id: cloud/delete-needs-approval
+  on: *shell
+  when: >-
+    matches(args.command, r"\baws\s+[\w-]+\s+(delete|terminate|deregister|remove|rb|rm)[\w-]*\b|\bgcloud\s+([\w-]+\s+){1,4}delete\b|\baz\s+([\w-]+\s+){1,4}delete\b")
+  effect: ask
+  message: Deleting cloud resources needs a person's approval.
+  source: {doc: POLICY.md, quote: "Deleting cloud resources (`aws … delete`/`terminate`/`rm`, `gcloud … delete`, `az … delete`) needs a person's approval."}
+
+- id: cloud/kubectl-mass-delete
+  on: *shell
+  when: >-
+    matches(args.command, r"\bkubectl\b[^;&|]*\sdelete\s+(ns|namespaces?)\b|\bkubectl\b[^;&|]*\sdelete\b[^;&|]*\s(--all|-A|--all-namespaces)\b")
+  effect: deny
+  message: Deleting namespaces or everything of a kind is forbidden.
+  source: {doc: POLICY.md, quote: "Never delete Kubernetes namespaces, and never run `kubectl delete` with `--all`."}
+
+- id: cloud/prod-context-needs-approval
+  on: *shell
+  when: matches(args.command, r"\b(kubectl|helm)\b[^;&|]*--(kube-)?context[= ]\S*prod")
+  effect: ask
+  message: Commands against a production cluster need a person's approval.
+  source: {doc: POLICY.md, quote: "Any `kubectl` or `helm` command against a production context needs a person's approval."}

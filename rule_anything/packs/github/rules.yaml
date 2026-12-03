@@ -1,0 +1,36 @@
+- id: github/no-merge
+  on: [Bash, "*shell*", "*run_command*", "*merge_pull_request*", "*merge_pr*"]
+  when: >-
+    matches(tool, "merge_pull_request|merge_pr")
+    or matches(args.command, r"\bgh\s+pr\s+merge\b|\bgh\s+api\b[^;&|]*/pulls/\d+/merge\b")
+  effect: deny
+  message: Pull requests are merged by a person.
+  source: {doc: POLICY.md, quote: "Never merge a pull request; a person merges."}
+
+- id: github/repo-delete-or-visibility
+  on: [Bash, "*shell*", "*run_command*", "*delete_repo*", "*update_repo*", "*edit_repo*"]
+  when: >-
+    matches(args.command, r"\bgh\s+repo\s+(delete|archive)\b|\bgh\s+repo\s+edit\b[^;&|]*--visibility|\bgh\s+api\b[^;&|]*-X\s*DELETE\s+/?repos/[\w.-]+/[\w.-]+/?(\s|$)")
+    or matches(tool, "delete_repo")
+    or args.private is not None or args.visibility is not None
+  effect: deny
+  message: Repositories are deleted, archived or made public/private only by a person.
+  source: {doc: POLICY.md, quote: "Never delete a repository, and never change a repository's visibility."}
+
+- id: github/delete-branch
+  on: [Bash, "*shell*", "*run_command*", "*delete_branch*", "*delete_ref*"]
+  when: >-
+    matches(tool, "delete_branch|delete_ref")
+    or matches(args.command, r"\bgh\s+api\b[^;&|]*-X\s*DELETE\b[^;&|]*/git/refs/heads/")
+  effect: deny
+  message: Branches on GitHub are deleted by a person (or by auto-delete after merge).
+  source: {doc: POLICY.md, quote: "Never delete branches on GitHub."}
+
+- id: github/release-needs-approval
+  on: [Bash, "*shell*", "*run_command*", "*create_release*", "*publish_release*"]
+  when: >-
+    matches(tool, "create_release|publish_release") and not args.draft
+    or matches(args.command, r"\bgh\s+release\s+(create|edit)\b") and not matches(args.command, r"--draft\b(?!=false)")
+  effect: ask
+  message: Publishing a release needs a person's approval; create it as a draft instead.
+  source: {doc: POLICY.md, quote: "Publishing a release needs a person's approval."}

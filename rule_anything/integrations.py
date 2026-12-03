@@ -114,7 +114,12 @@ def setup_claude_code(root: Path, command: str = "rule-anything") -> Path:
             g["hooks"] = [h for h in g.get("hooks", [])
                           if not str(h.get("command", "")).startswith(f"{command} hook claude-code")]
         groups[:] = [g for g in groups if g.get("hooks")]
-        groups.append({"matcher": "*", "hooks": [{"type": "command", "command": cmd, "timeout": 30}]})
+        hook: dict[str, Any] = {"type": "command", "command": cmd, "timeout": 30}
+        if ev == "PreToolUse":
+            # a crashed or timed-out check must stop the call, not wave it through
+            # (Claude Code >= 2.1.295; older versions ignore the field)
+            hook["onFailure"] = "block"
+        groups.append({"matcher": "*", "hooks": [hook]})
     settings.write_text(json.dumps(data, indent=2) + "\n")
     skill = root / ".claude" / "skills" / "rule-anything" / "SKILL.md"
     skill.parent.mkdir(parents=True, exist_ok=True)

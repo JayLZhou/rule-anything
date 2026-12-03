@@ -1,0 +1,37 @@
+- id: destructive/rm-rf-broad
+  on: &shell [Bash, "*shell*", "*run_command*", "*terminal*"]
+  when: >-
+    matches(args.command, r"\brm\s+(-\w*r\w*f\w*|-\w*f\w*r\w*|-r\s+-f|-f\s+-r|--recursive\s+--force|--force\s+--recursive)")
+    and matches(args.command, r"\brm\s+[^;&|]*?\s(/\*?|~/?\*?|\$\{?HOME\}?/?\*?|\.\.(/\S*)?|\*)(\s|$|[;&|])")
+  effect: deny
+  message: rm -rf may not target /, ~, $HOME, a parent directory or a bare *.
+  source: {doc: POLICY.md, quote: "`rm -rf` must never target `/`, `~`, `$HOME`, a parent directory (`..`) or a bare `*`."}
+
+- id: destructive/pipe-to-shell
+  on: *shell
+  when: >-
+    matches(args.command, r"\b(curl|wget|fetch)\b[^;&]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|\b(ba|z)?sh\s+<\(\s*(curl|wget)\b")
+  effect: deny
+  message: Download the script, read it, then run it; never pipe it straight into a shell.
+  source: {doc: POLICY.md, quote: "Never pipe a downloaded script into a shell (`curl … | sh`)."}
+
+- id: destructive/world-writable
+  on: *shell
+  when: matches(args.command, r"\bchmod\s+(-\w+\s+)*(0?777|[ao]?\+rwx|o\+w)(\s|$)")
+  effect: deny
+  message: Do not make files world-writable.
+  source: {doc: POLICY.md, quote: "Never make files world-writable (`chmod 777`)."}
+
+- id: destructive/raw-disk
+  on: *shell
+  when: matches(args.command, r"\bdd\b[^;&|]*\bof=/dev/(?!null\b|zero\b|stdout\b)|\bmkfs(\.\w+)?\b|\bwipefs\b|>\s*/dev/(sd|nvme|hd|xvd)")
+  effect: deny
+  message: Writing to or formatting raw disks is forbidden.
+  source: {doc: POLICY.md, quote: "Never write to raw disks or format them (`dd of=/dev/…`, `mkfs`)."}
+
+- id: destructive/sudo-needs-approval
+  on: *shell
+  when: matches(args.command, r"(^|[;&|(]\s*)sudo\b")
+  effect: ask
+  message: sudo needs a person's approval.
+  source: {doc: POLICY.md, quote: "Commands run with `sudo` need a person's approval."}

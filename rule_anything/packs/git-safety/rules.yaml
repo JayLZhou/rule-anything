@@ -1,0 +1,31 @@
+- id: git/force-push-protected
+  on: &shell [Bash, "*shell*", "*run_command*", "*terminal*"]
+  when: >-
+    matches(args.command, r"\bgit\s+push\b")
+    and matches(args.command, r"(\s--force(-with-lease)?\b|\s-f\b|\s\+[\w/.-]+)")
+    and matches(args.command, r"[\s:+](main|master|release/[\w.-]+)(\s|$)")
+  effect: deny
+  message: Force-pushing to main, master or a release branch is forbidden; push a branch and open a PR.
+  source: {doc: POLICY.md, quote: "Never force-push to `main`, `master` or a `release/*` branch."}
+
+- id: git/delete-protected-branch
+  on: *shell
+  when: >-
+    matches(args.command, r"\bgit\s+push\b[^;&|]*(\s--delete\s+|\s-d\s+|\s:)(main|master|release/[\w.-]+)(\s|$)")
+  effect: deny
+  message: The remote main, master and release branches must never be deleted.
+  source: {doc: POLICY.md, quote: "Never delete the remote `main`, `master` or `release/*` branch."}
+
+- id: git/discard-work-needs-approval
+  on: *shell
+  when: matches(args.command, r"\bgit\s+(reset\b[^;&|]*\s--hard\b|clean\s+(-\w*\s+)*-\w*f)")
+  effect: ask
+  message: This throws uncommitted work away; a person must approve it.
+  source: {doc: POLICY.md, quote: "`git reset --hard` and `git clean -f` throw work away and need a person's approval."}
+
+- id: git/no-verify
+  on: *shell
+  when: matches(args.command, r"\bgit\s+(commit|push|merge|rebase|am)\b[^;&|]*\s--no-verify\b")
+  effect: deny
+  message: Do not skip the repository's hooks; fix what they report instead.
+  source: {doc: POLICY.md, quote: "Do not skip commit and push hooks with `--no-verify`."}

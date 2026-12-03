@@ -28,8 +28,11 @@ HARD = re.compile(
     r"\b(must|must not|mustn't|never|always|shall|shall not|do not|don't|does not|may not|"
     r"cannot|can't|not allowed|forbidden|prohibited|require|requires|required|"
     r"only|before (?:every|each|any)|at most|no more than|at least|under no circumstances|"
-    r"refuse|reject|not permitted)\b"
-    r"|必须|不得|禁止|严禁|不要|不能|不可|不允许|务必|只能|只允许|仅限|至少|最多|不超过|须经|需经",
+    r"refuse|reject|not permitted|"
+    r"needs?\b[^.;\n]{0,40}\b(?:approval|sign-?off|confirmation)|"
+    r"(?:approval|sign-?off|confirmation) (?:is|are) (?:needed|required))\b"
+    r"|需要[^。；\n]{0,15}(?:批准|审批|同意|确认)|须(?:经)?[^。；\n]{0,10}(?:批准|审批)|"
+    r"必须|不得|禁止|严禁|不要|不能|不可|不允许|务必|只能|只允许|仅限|至少|最多|不超过|须经|需经",
     re.IGNORECASE,
 )
 SOFT = re.compile(r"\b(should|should not|shouldn't|avoid|prefer|recommended)\b|应当|应该|尽量|避免|建议", re.I)

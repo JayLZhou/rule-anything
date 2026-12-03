@@ -1,0 +1,28 @@
+- id: sql/drop-truncate
+  on: &sql ["*sql*", "*query*", "*database*", "*postgres*", "*mysql*", "*sqlite*", Bash, "*shell*", "*run_command*"]
+  when: any_arg(r"\bdrop\s+(database|schema|table)\b|\btruncate\s+(table\s+)?[\w.\x22`]+")
+  effect: deny
+  message: Dropping or truncating tables is done by a person, with a backup.
+  source: {doc: POLICY.md, quote: "Never run `DROP DATABASE`, `DROP SCHEMA`, `DROP TABLE` or `TRUNCATE`."}
+
+- id: sql/unbounded-write
+  on: *sql
+  when: >-
+    any_arg(r"\bdelete\s+from\s+[\w.\x22`]+\s*(;|$|\x22|'|\)|\s+returning\b)|\bupdate\s+[\w.\x22`]+\s+set\s+((?!\bwhere\b)[^;])*(;|$)")
+  effect: deny
+  message: DELETE and UPDATE need a WHERE clause.
+  source: {doc: POLICY.md, quote: "Never run `DELETE` or `UPDATE` without a `WHERE` clause."}
+
+- id: sql/schema-change-needs-approval
+  on: *sql
+  when: any_arg(r"\b(alter\s+table|create\s+(unique\s+)?index|drop\s+index|alter\s+type|create\s+table)\b")
+  effect: ask
+  message: Schema changes need a person's approval; write a migration instead.
+  source: {doc: POLICY.md, quote: "Schema changes (`ALTER TABLE`, `CREATE INDEX`, …) need a person's approval."}
+
+- id: sql/permissions
+  on: *sql
+  when: any_arg(r"\b(grant|revoke)\s+[\w ,]+\s+(on|to|from)\b|\b(create|alter|drop)\s+(user|role)\b")
+  effect: deny
+  message: Database users and permissions are managed by a person.
+  source: {doc: POLICY.md, quote: "Never change database users or permissions (`GRANT`, `REVOKE`, `CREATE USER`, `ALTER ROLE`)."}

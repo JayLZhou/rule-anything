@@ -30,6 +30,8 @@
 
 ## 📰 News
 
+- **2026-12** 📦 7 built-in **rule packs** (git, secrets, destructive shell, network egress, cloud CLIs, SQL writes, GitHub): 27 rules, 148 cases, 100% mutants killed. `rule-anything pack add git-safety secrets`.
+- **2026-12** 🔁 `compile` is now a **closed loop**: draft → gate → the gate's own failures go back to the model → repeat, until the draft passes or the rounds run out.
 - **2026-12** 🎉 First release: ingest any policy, compile with your own agent, a six-check gate with mutation testing, Claude Code hooks, an MCP proxy and server, a hash-chained audit log.
 
 ## 🤔 Why
@@ -67,8 +69,8 @@ pip install "rule-anything[pdf] @ git+https://github.com/JayLZhou/rule-anything"
 cd your-repo
 rule-anything init --source AGENTS.md --source docs/policies/   # any files or folders
 rule-anything ingest          # the normative clauses it found, and which are covered
+rule-anything pack add git-safety secrets destructive-shell   # optional: ready-made, gated rules
 rule-anything compile --agent "claude -p"     # or --llm <model> on any OpenAI-compatible endpoint
-rule-anything promote         # drafts -> rules/ and cases/
 rule-anything gate            # the definition of done
 rule-anything enable          # freeze the gated rules and enforce them
 rule-anything setup           # Claude Code hooks + skill, and MCP config for other agents
@@ -106,7 +108,15 @@ rule-anything replay traces/risky-chat.json       # OpenAI-format trace, rules r
 
 **1 · ingest.** Every source is split into sentences and bullets; the ones that oblige or forbid (*must, never, only, at most, requires, 必须, 不得, 禁止, 至少 …*) become **clauses** with a stable id, file and line. *Should*-clauses are kept as soft.
 
-**2 · compile.** For each uncovered clause, `compile` writes a self-contained task: the sentence, its context, the tools seen in recorded sessions with sample arguments, and the rule language. Your agent (`--agent "claude -p"`, Codex, Gemini CLI …) or any OpenAI-compatible model (`--llm`, e.g. a local vLLM) writes a draft rule **and the cases that pin it down**. A clause that cannot be seen in a tool call ("be courteous") is waived with a reason: `rule-anything waive <clause> --reason "..."`.
+**2 · compile.** For each uncovered clause, `compile` writes a self-contained task: the sentence, its context, the tools seen in recorded sessions with sample arguments, and the rule language. Your agent (`--agent "claude -p"`, Codex, Gemini CLI …) or any OpenAI-compatible model (`--llm`, e.g. a local vLLM) writes a draft rule **and the cases that pin it down**.
+
+With `--agent` or `--llm`, `compile` is a **closed loop**. Each draft is gated on a scratch copy of the workspace; the problems that are the draft's own (a quote not in the source, a case it gets wrong, a surviving mutant, a known-good case it now blocks, the clause still uncovered) go back to the model as the next turn, up to `--rounds` (default 3). A draft that passes is promoted at once, so later clauses are drafted against it. A model may answer `UNCHECKABLE: <reason>` for a clause no tool call can show ("be courteous"); that lands in `.rule-anything/uncheckable.yaml` as a suggestion, and a person decides: `rule-anything waive <clause> --reason "..."`. Every round is logged to `.rule-anything/compile-log.jsonl`, which is what you need to measure how well a model compiles policy.
+
+```bash
+rule-anything compile --llm Qwen/Qwen3-32B --base-url http://localhost:8000/v1 --rounds 3
+rule-anything compile --agent "claude -p" --only c-29ab47c4      # one clause, with your coding agent
+rule-anything compile                                           # no backend: write tasks, do them yourself
+```
 
 **3 · gate.** Six checks, below. Nothing is enabled until all pass.
 
@@ -207,11 +217,35 @@ Raises `RuleViolation` on `deny`; `ask` goes to your approver.
   <img src="assets/demo-hook.svg" width="92%" alt="Claude Code hook denying a force-push, and rule-anything why explaining the decision">
 </p>
 
+## 🧱 Rule packs
+
+Seven packs cover what goes wrong in almost every agent deployment. Each is a short policy, the rules that enforce every sentence of it, and the cases that pin them down, including near misses that must stay allowed (`git push --force origin feature/x`, `rm -rf build/`, `DELETE … WHERE`, `gh release create --draft`). Each passes the gate on its own with every mutant killed, and CI keeps it that way.
+
+| pack | rules · cases | stops |
+|---|---|---|
+| `git-safety` | 4 · 18 | force-push or delete of `main`/`master`/`release/*`, `--no-verify`; asks before `reset --hard`, `clean -f` |
+| `secrets` | 3 · 20 | reading `~/.ssh`, `~/.aws`, `~/.kube/config`, `.env*` (not `.env.example`); writing AWS/GitHub/OpenAI/Slack keys or private keys into files; asks before `env` |
+| `destructive-shell` | 5 · 26 | `rm -rf` on `/` `~` `$HOME` `..` `*`; `curl … \| sh`; `chmod 777`; `dd of=/dev/sdX`, `mkfs`; asks before `sudo` |
+| `network-egress` | 3 · 18 | cloud metadata endpoints, secrets in URLs; asks before `curl -d/-F/-T`, `scp`, remote `rsync`, `nc` |
+| `cloud-cli` | 4 · 22 | `terraform destroy`, `apply -auto-approve`, `kubectl delete ns`/`--all`; asks before cloud deletes and prod contexts |
+| `sql-writes` | 4 · 18 | `DROP`, `TRUNCATE`, `DELETE`/`UPDATE` without `WHERE`, `GRANT`/`CREATE USER`, on any SQL tool or `psql`; asks before schema changes |
+| `github` | 4 · 25 | merging PRs, deleting repos or branches, visibility changes (gh CLI and GitHub MCP); asks before publishing a release |
+
+```bash
+rule-anything pack list
+rule-anything pack show secrets          # read the policy first
+rule-anything pack add git-safety secrets destructive-shell
+rule-anything gate
+```
+
+`pack add` copies the policy to `policies/<name>.md` (and adds it to `sources`), the rules to `rules/pack-<name>.yaml` and the cases to `cases/pack-<name>.yaml`. From then on they are your files: change the policy and the rules together, and the gate re-checks both.
+
 ## ⚠️ Limits
 
 - rule-anything checks **tool calls**, not text the agent writes to the user. Clauses about tone or explanations are waived, with a reason, not enforced.
 - Rules are as good as their cases. The gate proves each rule is pinned down by the cases you have; `fuzz` and `record` help you find the cases you lack.
 - Claude Code may run several tool calls in parallel and reports what ran only afterwards (`PostToolUse`), so two parallel calls can both pass a once-only rule there. The MCP proxy and `Guard.wrap` reserve each call in the trace when they allow it, so they do not have this gap.
+- The packs match command strings. They stop the mistakes an agent makes, not an adversary who hides `rm -rf ~` in base64 or a script file: pair them with a sandbox if the agent may be hostile.
 - The one-second time limit per rule uses `SIGALRM`: it applies in the main thread on Linux and macOS.
 
 ## 📦 Examples
@@ -227,7 +261,8 @@ Raises `RuleViolation` on `deny`; `ask` goes to your approver.
 |---|---|
 | `init` | create `rule-anything.yaml`, `rules/`, `cases/`, `waivers.yaml` |
 | `ingest` | list every clause in the sources, and what covers it |
-| `compile` | one task per uncovered clause; `--agent` or `--llm` drafts rules and cases |
+| `compile` | one task per uncovered clause; with `--agent` / `--llm`, a draft → gate → feedback loop (`--rounds`, `--no-promote`) |
+| `pack list` · `pack show <name>` · `pack add <name>…` | built-in rule packs, copied into your workspace as ordinary files |
 | `promote` | move valid drafts into `rules/` and `cases/` |
 | `waive <clause> --reason` | not checkable from tool calls: say why |
 | `record <trace>…` | Claude Code transcripts, OpenAI / Anthropic message lists, JSONL → known-good sessions |
@@ -241,8 +276,10 @@ Raises `RuleViolation` on `deny`; `ask` goes to your approver.
 ## 🗺️ Roadmap
 
 - [ ] Benchmark on τ-bench-style policies: violation rate of a prompt-only agent vs. the same agent behind gated rules
-- [ ] `compile` loop that re-prompts the agent with the gate's failures until it passes
-- [ ] Rule packs for common tools (GitHub, Slack, SQL, cloud CLIs)
+- [x] `compile` loop that re-prompts the agent with the gate's failures until it passes
+- [x] Rule packs for common tools (git, secrets, shell, egress, cloud CLIs, SQL, GitHub)
+- [ ] Compile benchmark: pass rate and rounds per clause for open models on the bundled policies
+- [ ] More packs (Slack, Kubernetes RBAC, payments)
 - [ ] Per-tool result capture for more agent frameworks (LangGraph, OpenAI Agents SDK)
 
 ## 🤝 Contributing

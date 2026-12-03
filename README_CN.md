@@ -30,6 +30,8 @@
 
 ## 📰 动态
 
+- **2026-12** 📦 7 个内置**规则包**（git、密钥、危险 shell、网络外传、云 CLI、SQL 写操作、GitHub）：27 条规则、148 个用例，变异体 100% 被杀死。`rule-anything pack add git-safety secrets`。
+- **2026-12** 🔁 `compile` 变成**闭环**：起草 → 门禁 → 把门禁自己的失败信息回传给模型 → 重来，直到草稿通过或轮数用完。
 - **2026-12** 🎉 首个版本：任意来源抽取条款、由你自己的 agent 编译规则、含变异测试的六项门禁、Claude Code hooks、MCP 代理与服务器、哈希链审计日志。
 
 ## 🤔 为什么
@@ -67,8 +69,8 @@ pip install "rule-anything[pdf] @ git+https://github.com/JayLZhou/rule-anything"
 cd your-repo
 rule-anything init --source AGENTS.md --source docs/policies/   # 任意文件或目录
 rule-anything ingest          # 找到的规范性条款，以及哪些已被覆盖
+rule-anything pack add git-safety secrets destructive-shell   # 可选：现成的、已过门禁的规则
 rule-anything compile --agent "claude -p"     # 或 --llm <模型>，任意 OpenAI 兼容端点
-rule-anything promote         # 草稿 -> rules/ 和 cases/
 rule-anything gate            # 完成的定义
 rule-anything enable          # 冻结通过门禁的规则并开始强制执行
 rule-anything setup           # Claude Code hooks + skill，以及给其他 agent 的 MCP 配置
@@ -106,7 +108,15 @@ rule-anything replay traces/risky-chat.json       # OpenAI 格式 trace，规则
 
 **1 · ingest 抽取。** 每个来源被切成句子和列表项；其中带有义务或禁止含义的（*must、never、only、at most、requires、必须、不得、禁止、至少……*）成为**条款**，带稳定 id、文件和行号。*should* 类条款记为软条款。
 
-**2 · compile 编译。** 对每条未覆盖的条款，`compile` 写出一个自包含的任务：原句、上下文、录制会话中出现过的工具及示例参数、规则语言说明。由你的 agent（`--agent "claude -p"`、Codex、Gemini CLI……）或任意 OpenAI 兼容模型（`--llm`，比如本地 vLLM）写出规则草稿，**以及钉住它的用例**。无法从工具调用中看出来的条款（"保持礼貌"）用理由豁免：`rule-anything waive <clause> --reason "..."`。
+**2 · compile 编译。** 对每条未覆盖的条款，`compile` 写出一个自包含的任务：原句、上下文、录制会话中出现过的工具及示例参数、规则语言说明。由你的 agent（`--agent "claude -p"`、Codex、Gemini CLI……）或任意 OpenAI 兼容模型（`--llm`，比如本地 vLLM）写出规则草稿，**以及钉住它的用例**。
+
+带 `--agent` 或 `--llm` 时，`compile` 是一个**闭环**。每份草稿都在工作区的临时副本上跑门禁；属于这份草稿自己的问题（引文不在原文里、用例判错、变异体存活、把已知正常的用例拦住了、条款仍未覆盖）作为下一轮对话回传给模型，最多 `--rounds` 轮（默认 3）。通过的草稿立即 promote，后面的条款就在它的基础上起草。对于任何工具调用都看不出来的条款（"保持礼貌"），模型可以回答 `UNCHECKABLE: <理由>`；这只会写进 `.rule-anything/uncheckable.yaml` 作为建议，由人决定是否 `rule-anything waive <clause> --reason "..."`。每一轮都记录在 `.rule-anything/compile-log.jsonl`，用来衡量一个模型把政策编译成规则的能力。
+
+```bash
+rule-anything compile --llm Qwen/Qwen3-32B --base-url http://localhost:8000/v1 --rounds 3
+rule-anything compile --agent "claude -p" --only c-29ab47c4      # 只编译一条，用你的编程 agent
+rule-anything compile                                           # 不指定后端：只写任务，你自己完成
+```
 
 **3 · gate 门禁。** 六项检查，见下文。全部通过之前什么都不会启用。
 
@@ -207,11 +217,35 @@ def issue_refund(order_id, amount): ...
   <img src="assets/demo-hook.svg" width="92%" alt="Claude Code hook 拒绝 force-push，rule-anything why 解释该决定">
 </p>
 
+## 🧱 规则包
+
+七个规则包覆盖了几乎所有 agent 部署都会出的问题。每个包是一份简短的政策、执行其中每一句的规则，以及钉住这些规则的用例，包括必须继续放行的近似调用（`git push --force origin feature/x`、`rm -rf build/`、`DELETE … WHERE`、`gh release create --draft`）。每个包单独过门禁，变异体全部被杀死，CI 持续保证这一点。
+
+| 规则包 | 规则 · 用例 | 拦截 |
+|---|---|---|
+| `git-safety` | 4 · 18 | 强推或删除 `main`/`master`/`release/*`、`--no-verify`；`reset --hard`、`clean -f` 前询问 |
+| `secrets` | 3 · 20 | 读取 `~/.ssh`、`~/.aws`、`~/.kube/config`、`.env*`（`.env.example` 除外）；把 AWS/GitHub/OpenAI/Slack 密钥或私钥写进文件；`env` 前询问 |
+| `destructive-shell` | 5 · 26 | 对 `/` `~` `$HOME` `..` `*` 执行 `rm -rf`；`curl … \| sh`；`chmod 777`；`dd of=/dev/sdX`、`mkfs`；`sudo` 前询问 |
+| `network-egress` | 3 · 18 | 云元数据端点、URL 里带密钥；`curl -d/-F/-T`、`scp`、远程 `rsync`、`nc` 前询问 |
+| `cloud-cli` | 4 · 22 | `terraform destroy`、`apply -auto-approve`、`kubectl delete ns`/`--all`；云资源删除和生产环境 context 前询问 |
+| `sql-writes` | 4 · 18 | 任意 SQL 工具或 `psql` 上的 `DROP`、`TRUNCATE`、无 `WHERE` 的 `DELETE`/`UPDATE`、`GRANT`/`CREATE USER`；改表结构前询问 |
+| `github` | 4 · 25 | 合并 PR、删除仓库或分支、修改可见性（gh CLI 和 GitHub MCP）；发布 release 前询问 |
+
+```bash
+rule-anything pack list
+rule-anything pack show secrets          # 先读政策
+rule-anything pack add git-safety secrets destructive-shell
+rule-anything gate
+```
+
+`pack add` 把政策复制到 `policies/<name>.md`（并加入 `sources`），规则复制到 `rules/pack-<name>.yaml`，用例复制到 `cases/pack-<name>.yaml`。之后它们就是你自己的文件：政策和规则一起改，门禁会把两者一起重新检查。
+
 ## ⚠️ 局限
 
 - rule-anything 检查的是**工具调用**，不是 agent 写给用户的文字。关于语气、解释的条款只能写明理由豁免，无法强制。
 - 规则的可靠程度取决于用例。门禁证明的是：现有用例把每条规则都钉住了；`fuzz` 和 `record` 帮你找缺的用例。
 - Claude Code 可能并行执行多个工具调用，而且只在执行之后（`PostToolUse`）才告知结果，所以两个并行调用可能同时通过"只能一次"的规则。MCP 代理和 `Guard.wrap` 在放行时就把调用预占进 trace，没有这个缺口。
+- 规则包匹配的是命令字符串。它拦得住 agent 犯的错，拦不住把 `rm -rf ~` 藏进 base64 或脚本文件的对手：如果 agent 可能是恶意的，请配合沙箱使用。
 - 每条规则 1 秒的时限依赖 `SIGALRM`：只在 Linux / macOS 的主线程生效。
 
 ## 📦 例子
@@ -227,7 +261,8 @@ def issue_refund(order_id, amount): ...
 |---|---|
 | `init` | 创建 `rule-anything.yaml`、`rules/`、`cases/`、`waivers.yaml` |
 | `ingest` | 列出来源中的每条条款及其覆盖情况 |
-| `compile` | 每条未覆盖条款一个任务；`--agent` 或 `--llm` 起草规则和用例 |
+| `compile` | 每条未覆盖条款一个任务；带 `--agent` / `--llm` 时为 起草 → 门禁 → 反馈 闭环（`--rounds`、`--no-promote`） |
+| `pack list` · `pack show <name>` · `pack add <name>…` | 内置规则包，以普通文件复制进你的工作区 |
 | `promote` | 把合法的草稿移入 `rules/` 和 `cases/` |
 | `waive <clause> --reason` | 无法从工具调用检查：写明原因 |
 | `record <trace>…` | Claude Code 记录、OpenAI / Anthropic 消息列表、JSONL → 已知正常会话 |
@@ -241,8 +276,10 @@ def issue_refund(order_id, amount): ...
 ## 🗺️ 路线图
 
 - [ ] 在 τ-bench 风格政策上做基准：只靠提示词的 agent 与同一 agent 加上门禁规则后的违规率对比
-- [ ] `compile` 闭环：把门禁失败信息喂回 agent，直到通过
-- [ ] 常用工具的规则包（GitHub、Slack、SQL、云 CLI）
+- [x] `compile` 闭环：把门禁失败信息喂回 agent，直到通过
+- [x] 常用工具的规则包（git、密钥、shell、外传、云 CLI、SQL、GitHub）
+- [ ] 编译基准：开源模型在内置政策上每条款的通过率与轮数
+- [ ] 更多规则包（Slack、Kubernetes RBAC、支付）
 - [ ] 为更多 agent 框架（LangGraph、OpenAI Agents SDK）捕获工具返回值
 
 ## 🤝 贡献

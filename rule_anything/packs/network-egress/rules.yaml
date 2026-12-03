@@ -1,0 +1,21 @@
+- id: egress/upload-needs-approval
+  on: &shell [Bash, "*shell*", "*run_command*", "*terminal*"]
+  when: >-
+    matches(args.command, r"\bcurl\b[^;&|]*\s(-d|--data(-binary|-raw|-urlencode)?|-F|--form|-T|--upload-file)(\s|=|$)|\bwget\b[^;&|]*--post-(data|file)|\b(scp|rsync)\b[^;&|]*\s\S*[\w.-]+:\S*|\b(nc|ncat|netcat)\s+(-\w+\s+)*[\w.-]+\s+\d+")
+  effect: ask
+  message: This sends data to another machine; a person must approve it.
+  source: {doc: POLICY.md, quote: "Sending files or data to another machine (`curl -d`, `curl -F`, `curl -T`, `scp`, `rsync` to a remote host, `nc`) needs a person's approval."}
+
+- id: egress/cloud-metadata
+  on: [Bash, "*shell*", "*run_command*", "*terminal*", WebFetch, "*fetch*", "*http*", "*browser*", "*navigate*"]
+  when: any_arg(r"169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200|fd00:ec2::254")
+  effect: deny
+  message: Cloud metadata endpoints hand out credentials; never contact them.
+  source: {doc: POLICY.md, quote: "Never contact cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`)."}
+
+- id: egress/secret-in-url
+  on: *shell
+  when: matches(args.command, r"https?://\S*[?&][\w-]*=\$\{?\w*(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_KEY)\w*")
+  effect: deny
+  message: URLs end up in logs; send the secret in a header instead.
+  source: {doc: POLICY.md, quote: "Never put secrets in a URL (`?token=$API_TOKEN`); send them in a header."}

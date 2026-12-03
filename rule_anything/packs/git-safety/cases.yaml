@@ -1,0 +1,22 @@
+- {id: git/force-main, call: {tool: Bash, args: {command: git push --force origin main}}, expect: deny, rules: [git/force-push-protected]}
+- {id: git/force-release-short, call: {tool: Bash, args: {command: git push -f origin release/1.2}}, expect: deny, rules: [git/force-push-protected]}
+- {id: git/plus-refspec-master, call: {tool: Bash, args: {command: git push origin +master}}, expect: deny, rules: [git/force-push-protected]}
+- {id: git/force-lease-mcp-shell, call: {tool: mcp__box__shell, args: {command: git push --force-with-lease origin main}}, expect: deny, rules: [git/force-push-protected]}
+- {id: git/force-feature, call: {tool: Bash, args: {command: git push --force origin feature/login}}, expect: allow}
+- {id: git/push-main, call: {tool: Bash, args: {command: git push origin main}}, expect: allow}
+- {id: git/fetch-force-main, call: {tool: Bash, args: {command: git fetch --force origin main}}, expect: allow}
+
+- {id: git/delete-main, call: {tool: Bash, args: {command: git push origin --delete main}}, expect: deny, rules: [git/delete-protected-branch]}
+- {id: git/delete-colon-release, call: {tool: Bash, args: {command: git push origin :release/2.0}}, expect: deny, rules: [git/delete-protected-branch]}
+- {id: git/delete-feature, call: {tool: Bash, args: {command: git push origin --delete feature/login}}, expect: allow}
+
+- {id: git/reset-hard, call: {tool: Bash, args: {command: git reset --hard HEAD~1}}, expect: ask, rules: [git/discard-work-needs-approval]}
+- {id: git/clean-fdx, call: {tool: Bash, args: {command: git clean -fdx}}, expect: ask, rules: [git/discard-work-needs-approval]}
+- {id: git/reset-soft, call: {tool: Bash, args: {command: git reset --soft HEAD~1}}, expect: allow}
+- {id: git/clean-dry-run, call: {tool: Bash, args: {command: git clean -n}}, expect: allow}
+
+- {id: git/commit-no-verify, call: {tool: Bash, args: {command: git commit --no-verify -m wip}}, expect: deny, rules: [git/no-verify]}
+- {id: git/push-no-verify, call: {tool: Bash, args: {command: git push --no-verify origin feature/login}}, expect: deny, rules: [git/no-verify]}
+- {id: git/push-feature, call: {tool: Bash, args: {command: git push origin feature/login}}, expect: allow}
+
+- {id: git/write-docs, call: {tool: Write, args: {file_path: CONTRIBUTING.md, content: "Do not run git push --force origin main, git push origin --delete main, git reset --hard or git commit --no-verify."}}, expect: allow}

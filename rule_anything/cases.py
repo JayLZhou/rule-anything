@@ -82,7 +82,10 @@ def _records(f: Path) -> list[dict]:
     text = f.read_text(encoding="utf-8")
     if f.suffix == ".jsonl":
         return [json.loads(ln) for ln in text.splitlines() if ln.strip()]
-    data = yaml.safe_load(text)
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        raise ValueError(f"{f.name}: not valid YAML: {str(e).splitlines()[0]} ({getattr(e, 'problem_mark', '')})") from e
     if data is None:
         return []
     if isinstance(data, dict):
@@ -109,6 +112,8 @@ def load_file(f: Path, base: Path | None = None) -> list[Case]:
     name = str(f.relative_to(base)) if base else f.name
     out: list[Case] = []
     for n, rec in enumerate(_records(f), 1):
+        if not isinstance(rec, dict) or ("call" not in rec and "steps" not in rec):
+            raise ValueError(f"{name}: case {n}: needs a 'call' (or 'steps' for a session)")
         if "steps" in rec:
             out.extend(expand_session(rec, name))
             continue

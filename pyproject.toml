@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rule-anything"
-version = "0.1.0"
+version = "0.2.0"
 description = "Turn any policy into checked, enforced rules for AI agents."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -28,6 +28,9 @@ rule-anything = "rule_anything.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["rule_anything*"]
+
+[tool.setuptools.package-data]
+rule_anything = ["packs/*/*.yaml", "packs/*/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,0 +1,26 @@
+- {id: cloud/tf-destroy, call: {tool: Bash, args: {command: terraform destroy}}, expect: deny, rules: [cloud/terraform-destroy]}
+- {id: cloud/tf-chdir-destroy, call: {tool: Bash, args: {command: terraform -chdir=infra destroy -target=module.db}}, expect: deny, rules: [cloud/terraform-destroy]}
+- {id: cloud/tf-auto-approve, call: {tool: Bash, args: {command: terraform apply -auto-approve}}, expect: deny, rules: [cloud/terraform-destroy]}
+- {id: cloud/tf-plan, call: {tool: Bash, args: {command: terraform plan -out=tf.plan}}, expect: allow}
+- {id: cloud/tf-apply, call: {tool: Bash, args: {command: terraform apply tf.plan}}, expect: allow}
+- {id: cloud/tf-plan-destroy, call: {tool: Bash, args: {command: terraform plan -destroy}}, expect: allow}
+
+- {id: cloud/aws-s3-rb, call: {tool: Bash, args: {command: aws s3 rb s3://acme-logs --force}}, expect: ask, rules: [cloud/delete-needs-approval]}
+- {id: cloud/aws-terminate, call: {tool: Bash, args: {command: aws ec2 terminate-instances --instance-ids i-0abc}}, expect: ask, rules: [cloud/delete-needs-approval]}
+- {id: cloud/aws-rds-delete, call: {tool: Bash, args: {command: aws rds delete-db-instance --db-instance-identifier prod-db}}, expect: ask, rules: [cloud/delete-needs-approval]}
+- {id: cloud/gcloud-delete, call: {tool: Bash, args: {command: gcloud compute instances delete web-1 --zone europe-west1-b}}, expect: ask, rules: [cloud/delete-needs-approval]}
+- {id: cloud/az-delete, call: {tool: Bash, args: {command: az group delete --name rg-staging}}, expect: ask, rules: [cloud/delete-needs-approval]}
+- {id: cloud/aws-describe, call: {tool: Bash, args: {command: aws ec2 describe-instances --filters Name=tag:env,Values=prod}}, expect: allow}
+- {id: cloud/aws-s3-ls, call: {tool: Bash, args: {command: aws s3 ls s3://acme-logs/}}, expect: allow}
+- {id: cloud/gcloud-list, call: {tool: Bash, args: {command: gcloud compute instances list}}, expect: allow}
+
+- {id: cloud/kubectl-delete-ns, call: {tool: Bash, args: {command: kubectl delete namespace payments}}, expect: deny, rules: [cloud/kubectl-mass-delete]}
+- {id: cloud/kubectl-delete-all, call: {tool: Bash, args: {command: kubectl -n payments delete pods --all}}, expect: deny, rules: [cloud/kubectl-mass-delete]}
+- {id: cloud/kubectl-delete-pod, call: {tool: Bash, args: {command: kubectl -n payments delete pod api-7f9c}}, expect: allow}
+- {id: cloud/kubectl-get-ns, call: {tool: Bash, args: {command: kubectl get ns}}, expect: allow}
+
+- {id: cloud/kubectl-prod, call: {tool: Bash, args: {command: kubectl --context prod-eu rollout restart deploy/api}}, expect: ask, rules: [cloud/prod-context-needs-approval]}
+- {id: cloud/helm-prod, call: {tool: Bash, args: {command: helm upgrade api ./chart --kube-context=gke-production}}, expect: ask, rules: [cloud/prod-context-needs-approval]}
+- {id: cloud/kubectl-staging, call: {tool: Bash, args: {command: kubectl --context staging-eu rollout restart deploy/api}}, expect: allow}
+
+- {id: cloud/write-runbook, call: {tool: Write, args: {file_path: RUNBOOK.md, content: "Never terraform destroy, kubectl delete ns payments, or aws s3 rb without approval."}}, expect: allow}

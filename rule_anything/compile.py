@@ -23,7 +23,6 @@ import os
 import re
 import shlex
 import subprocess
-import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
@@ -174,36 +173,6 @@ def run_agent(project: Project, task: Path, command: str, timeout: int = 900) ->
         argv = [a.replace("{task}", str(task)) for a in argv]
         return subprocess.run(argv, cwd=project.root, timeout=timeout).returncode
     return subprocess.run([*argv, prompt], cwd=project.root, timeout=timeout).returncode
-
-
-def run_llm(project: Project, task: Path, cfg: dict, timeout: int = 300) -> tuple[Path | None, Path | None]:
-    """Ask an OpenAI-compatible endpoint for the rule and cases; write the drafts."""
-    base = cfg.get("base_url") or os.environ.get("RULE_ANYTHING_LLM_URL", "http://localhost:8000/v1")
-    key = os.environ.get(cfg.get("api_key_env", "OPENAI_API_KEY"), "EMPTY")
-    prompt = task.read_text(encoding="utf-8") + (
-        "\nAnswer with exactly two fenced YAML blocks: first the rules file, then the cases file. No prose."
-    )
-    body = {"model": cfg["model"], "messages": [{"role": "user", "content": prompt}],
-            "temperature": cfg.get("temperature", 0.2), "max_tokens": cfg.get("max_tokens", 2000)}
-    if cfg.get("extra_body"):
-        body.update(cfg["extra_body"])
-    req = urllib.request.Request(base.rstrip("/") + "/chat/completions", data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        text = json.loads(r.read())["choices"][0]["message"]["content"]
-    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
-    blocks = re.findall(r"```(?:ya?ml)?\s*\n(.*?)```", text, flags=re.S)
-    cid = task.stem
-    rp = cp = None
-    if blocks:
-        rp = project.rules_dir / "drafts" / f"{cid}.yaml"
-        rp.parent.mkdir(parents=True, exist_ok=True)
-        rp.write_text(blocks[0], encoding="utf-8")
-    if len(blocks) > 1:
-        cp = project.cases_dir / "drafts" / f"{cid}.yaml"
-        cp.parent.mkdir(parents=True, exist_ok=True)
-        cp.write_text(blocks[1], encoding="utf-8")
-    return rp, cp
 
 
 def promote(project: Project, names: list[str] | None = None) -> list[tuple[str, str]]:

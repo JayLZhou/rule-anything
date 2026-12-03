@@ -1,0 +1,2 @@
+title: Destructive shell
+description: rm -rf on / ~ .. *, curl | sh, chmod 777, raw disks, sudo.

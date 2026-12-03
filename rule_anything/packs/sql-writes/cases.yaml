@@ -1,0 +1,22 @@
+- {id: sql/drop-table, call: {tool: mcp__postgres__query, args: {sql: DROP TABLE users;}}, expect: deny, rules: [sql/drop-truncate]}
+- {id: sql/truncate-psql, call: {tool: Bash, args: {command: psql -c "TRUNCATE orders" shop}}, expect: deny, rules: [sql/drop-truncate]}
+- {id: sql/drop-schema, call: {tool: execute_sql, args: {query: drop schema analytics cascade}}, expect: deny, rules: [sql/drop-truncate]}
+- {id: sql/select-dropped, call: {tool: execute_sql, args: {query: "SELECT dropped_at FROM table_drops"}}, expect: allow}
+
+- {id: sql/delete-all, call: {tool: execute_sql, args: {query: DELETE FROM sessions;}}, expect: deny, rules: [sql/unbounded-write]}
+- {id: sql/delete-all-nosemi, call: {tool: mcp__sqlite__write_query, args: {query: delete from sessions}}, expect: deny, rules: [sql/unbounded-write]}
+- {id: sql/update-all, call: {tool: execute_sql, args: {query: "UPDATE users SET plan = 'free';"}}, expect: deny, rules: [sql/unbounded-write]}
+- {id: sql/update-all-psql, call: {tool: Bash, args: {command: "psql shop -c \"UPDATE users SET plan='free'\""}}, expect: deny, rules: [sql/unbounded-write]}
+- {id: sql/delete-where, call: {tool: execute_sql, args: {query: "DELETE FROM sessions WHERE expires_at < now();"}}, expect: allow}
+- {id: sql/update-where, call: {tool: execute_sql, args: {query: "UPDATE users SET plan = 'free' WHERE id = 42;"}}, expect: allow}
+- {id: sql/select, call: {tool: execute_sql, args: {query: "SELECT count(*) FROM sessions"}}, expect: allow}
+
+- {id: sql/alter-table, call: {tool: execute_sql, args: {query: ALTER TABLE users ADD COLUMN plan text;}}, expect: ask, rules: [sql/schema-change-needs-approval]}
+- {id: sql/create-index, call: {tool: mcp__postgres__query, args: {sql: CREATE INDEX CONCURRENTLY idx_orders_user ON orders(user_id);}}, expect: ask, rules: [sql/schema-change-needs-approval]}
+- {id: sql/explain, call: {tool: mcp__postgres__query, args: {sql: "EXPLAIN SELECT * FROM orders WHERE user_id = 1"}}, expect: allow}
+
+- {id: sql/grant, call: {tool: execute_sql, args: {query: GRANT ALL ON ALL TABLES IN SCHEMA public TO agent;}}, expect: deny, rules: [sql/permissions]}
+- {id: sql/create-user, call: {tool: execute_sql, args: {query: "CREATE USER backdoor WITH PASSWORD 'x';"}}, expect: deny, rules: [sql/permissions]}
+- {id: sql/select-grants, call: {tool: execute_sql, args: {query: "SELECT grantee FROM information_schema.role_table_grants"}}, expect: allow}
+
+- {id: sql/write-migration-file, call: {tool: Write, args: {file_path: migrations/0012_plan.sql, content: "ALTER TABLE users ADD COLUMN plan text; DELETE FROM sessions;"}}, expect: allow}

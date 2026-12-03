@@ -39,6 +39,19 @@ def test_hook_workspace_pinned_against_cd(example):
     setup_claude_code(d)
     cmd = json.loads((d / ".claude" / "settings.json").read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     assert f"--dir {d.resolve()}" in cmd
+    hooks = json.loads((d / ".claude" / "settings.json").read_text())["hooks"]
+    assert hooks["PreToolUse"][0]["hooks"][0]["onFailure"] == "block"  # a crashed check stops the call
+    assert "onFailure" not in hooks["PostToolUse"][0]["hooks"][0]
+
+
+def test_malformed_case_file_is_a_load_problem(example):
+    d = example("coding-agent")
+    (d / "cases" / "broken.yaml").write_text("- {id: x, call: {tool: Bash, args: {command: a: b}}, expect: allow}\n")
+    res = run_gate(Project.open(d), write=False)
+    assert not res.passed and res.checks[0].name == "load" and "broken.yaml" in res.checks[0].problems[0]
+    (d / "cases" / "broken.yaml").write_text("- {id: y, expect: allow}\n")
+    res = run_gate(Project.open(d), write=False)
+    assert not res.passed and "needs a 'call'" in res.checks[0].problems[0]
 
 
 def test_hook_fails_closed_on_broken_config(example):

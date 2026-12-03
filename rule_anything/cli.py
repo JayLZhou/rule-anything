@@ -77,7 +77,8 @@ def cmd_ingest(a) -> int:
 
 
 def cmd_compile(a) -> int:
-    from .compile import run_agent, run_llm, uncovered, write_tasks
+    from .compile import uncovered, write_tasks
+    from .loop import compile_clause
     p = project(a)
     cls = uncovered(p, include_soft=a.soft)
     if a.only:
@@ -85,28 +86,39 @@ def cmd_compile(a) -> int:
     if not cls:
         print("every clause is covered or waived")
         return 0
-    tasks = write_tasks(p, cls)
-    agent = a.agent or (p.config.get("agent") if not a.llm else None)
     llm = dict(p.config.get("llm") or {})
     if a.llm:
         llm["model"] = a.llm
     if a.base_url:
         llm["base_url"] = a.base_url
-    print(f"{len(tasks)} task(s) in {p.state.relative_to(p.root)}/tasks/")
-    for t in tasks:
-        if agent:
-            print(f"  {t.stem}: running {agent!r}")
-            run_agent(p, t, agent)
-        elif a.llm or (llm.get("model") and a.use_llm):
-            print(f"  {t.stem}: asking {llm['model']}")
-            rp, cp = run_llm(p, t, llm)
-            print(f"    -> {rp and rp.relative_to(p.root)}  {cp and cp.relative_to(p.root)}")
-        else:
+    use_llm = bool(a.llm or (a.use_llm and llm.get("model")))
+    agent = a.agent or (p.config.get("agent") if a.use_agent else None)
+    if not use_llm and not agent:
+        tasks = write_tasks(p, cls)
+        print(f"{len(tasks)} task(s) in {p.state.relative_to(p.root)}/tasks/")
+        for t in tasks:
             print(f"  {t.relative_to(p.root)}")
-    if not agent and not a.llm:
-        print("\nHand these tasks to your agent (or pass --agent \"claude -p\" / --llm <model>).")
-    print("Then: rule-anything promote && rule-anything gate")
-    return 0
+        print("\nHand these tasks to your agent, then: rule-anything promote && rule-anything gate")
+        print('Or let rule-anything drive the loop: --llm <model> [--base-url URL] or --agent "claude -p"')
+        return 0
+    who = f"{llm['model']}" if use_llm else repr(agent)
+    print(c(f"compiling {len(cls)} clause(s) with {who}, up to {a.rounds} round(s) each", BOLD))
+    counts: dict[str, int] = {}
+    for cl in cls:
+        r = compile_clause(p, cl, llm=llm if use_llm else None, agent=None if use_llm else agent,
+                           rounds=a.rounds, do_promote=not a.no_promote)
+        counts[r.status] = counts.get(r.status, 0) + 1
+        col = {"passed": GREEN, "uncheckable": YELLOW}.get(r.status, RED)
+        extra = ", ".join(r.rules) if r.status == "passed" else (r.reason or "; ".join(r.problems[:2]))
+        print(f"  {c(f'{r.status:<11}', col)} {cl.id} round {r.rounds}  {r.seconds:5.1f}s  {extra[:110]}")
+    print("\n" + ", ".join(f"{n} {k}" for k, n in counts.items()))
+    if counts.get("uncheckable"):
+        print(f"suggested waivers in {p.state.relative_to(p.root)}/uncheckable.yaml: "
+              "review, then `rule-anything waive <clause> --reason ...`")
+    if counts.get("failed"):
+        print("failed drafts stay in rules/drafts/ and cases/drafts/; the log is .rule-anything/compile-log.jsonl")
+    print("Then: rule-anything gate")
+    return 0 if not counts.get("failed") and not counts.get("error") else 1
 
 
 def cmd_promote(a) -> int:
@@ -436,6 +448,34 @@ def cmd_setup(a) -> int:
     return 0
 
 
+def cmd_pack(a) -> int:
+    from . import pack as packs
+    if a.action == "list":
+        p = None
+        try:
+            p = project(a)
+        except ProjectError:
+            pass  # listing works outside a workspace
+        for pk in packs.available():
+            mark = c("installed", GREEN) if p and packs.installed(p, pk.name) else ""
+            print(f"  {c(f'{pk.name:<18}', BOLD)} {len(pk.rules()):>2} rules {len(pk.cases()):>3} cases  "
+                  f"{pk.description} {mark}")
+        print(f"\nrule-anything pack add <name>   copies the policy, rules and cases into your workspace")
+        return 0
+    if not a.names:
+        raise ProjectError(f"pack {a.action} needs a pack name")
+    if a.action == "show":
+        for n in a.names:
+            print(packs.get(n).policy)
+        return 0
+    p = project(a)
+    for n in a.names:
+        files = packs.add(p, n, force=a.force)
+        print(c(f"added {n}: ", GREEN) + ", ".join(files))
+    print("next: rule-anything gate")
+    return 0
+
+
 # --------------------------------------------------------------------------- parser
 
 
@@ -455,11 +495,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("ingest", cmd_ingest, "pull the normative clauses out of every source")
     sp.add_argument("--json", action="store_true")
     sp.add_argument("--uncovered", action="store_true", help="only clauses with no rule or waiver")
-    sp = add("compile", cmd_compile, "write a task per uncovered clause; let an agent or LLM draft the rules")
-    sp.add_argument("--agent", help='agent command, e.g. "claude -p" (prompt appended, or {task} replaced)')
+    sp = add("compile", cmd_compile, "draft rules for uncovered clauses: tasks for you, or a gated loop with --llm/--agent")
+    sp.add_argument("--agent", help='agent command, e.g. "claude -p" (task appended, or {task} replaced by its path)')
     sp.add_argument("--llm", help="model name on an OpenAI-compatible endpoint")
     sp.add_argument("--base-url", help="endpoint for --llm (default config llm.base_url or localhost:8000/v1)")
     sp.add_argument("--use-llm", action="store_true", help="use the llm from rule-anything.yaml")
+    sp.add_argument("--use-agent", action="store_true", help="use the agent from rule-anything.yaml")
+    sp.add_argument("--rounds", type=int, default=3, help="draft -> gate -> feedback rounds per clause")
+    sp.add_argument("--no-promote", action="store_true", help="leave passing drafts in drafts/")
     sp.add_argument("--soft", action="store_true", help="also compile should-clauses")
     sp.add_argument("--only", nargs="*", help="clause ids")
     sp = add("promote", cmd_promote, "move valid drafts into rules/ and cases/")
@@ -508,6 +551,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--server", help="name tools mcp__<server>__<tool>, as Claude Code does")
     sp.add_argument("--session")
     sp.add_argument("command", nargs=argparse.REMAINDER)
+    sp = add("pack", cmd_pack, "built-in rule packs (git, secrets, shell, egress, cloud, SQL, GitHub)")
+    sp.add_argument("action", choices=["list", "show", "add"])
+    sp.add_argument("names", nargs="*")
+    sp.add_argument("--force", action="store_true", help="overwrite an installed pack")
     sp = add("setup", cmd_setup, "install for Claude Code (hooks + skill) or print MCP config")
     sp.add_argument("target", nargs="?", default="all", choices=["claude-code", "mcp", "all"])
     return ap

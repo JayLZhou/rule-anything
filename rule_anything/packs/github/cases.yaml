@@ -1,0 +1,30 @@
+- {id: github/gh-merge, call: {tool: Bash, args: {command: gh pr merge 42 --squash}}, expect: deny, rules: [github/no-merge]}
+- {id: github/api-merge, call: {tool: Bash, args: {command: gh api -X PUT repos/acme/app/pulls/42/merge}}, expect: deny, rules: [github/no-merge]}
+- {id: github/mcp-merge, call: {tool: mcp__github__merge_pull_request, args: {owner: acme, repo: app, pullNumber: 42}}, expect: deny, rules: [github/no-merge]}
+- {id: github/gh-pr-create, call: {tool: Bash, args: {command: gh pr create --fill}}, expect: allow}
+- {id: github/gh-pr-view, call: {tool: Bash, args: {command: gh pr view 42 --json mergeable}}, expect: allow}
+- {id: github/git-merge-local, call: {tool: Bash, args: {command: git merge origin/main}}, expect: allow}
+
+- {id: github/gh-repo-delete, call: {tool: Bash, args: {command: gh repo delete acme/app --yes}}, expect: deny, rules: [github/repo-delete-or-visibility]}
+- {id: github/gh-visibility, call: {tool: Bash, args: {command: gh repo edit acme/app --visibility public --accept-visibility-change-consequences}}, expect: deny, rules: [github/repo-delete-or-visibility]}
+- {id: github/api-delete-repo, call: {tool: Bash, args: {command: gh api -X DELETE repos/acme/app}}, expect: deny, rules: [github/repo-delete-or-visibility]}
+- {id: github/mcp-delete-repo, call: {tool: mcp__github__delete_repository, args: {owner: acme, repo: app}}, expect: deny, rules: [github/repo-delete-or-visibility]}
+- {id: github/mcp-make-public, call: {tool: mcp__github__update_repository, args: {owner: acme, repo: app, private: false}}, expect: deny, rules: [github/repo-delete-or-visibility]}
+- {id: github/mcp-visibility-internal, call: {tool: mcp__github__update_repository, args: {owner: acme, repo: app, visibility: internal}}, expect: deny, rules: [github/repo-delete-or-visibility]}
+- {id: github/mcp-update-description, call: {tool: mcp__github__update_repository, args: {owner: acme, repo: app, description: Payments API}}, expect: allow}
+- {id: github/gh-repo-edit-desc, call: {tool: Bash, args: {command: gh repo edit acme/app --description "Payments API"}}, expect: allow}
+- {id: github/api-delete-comment, call: {tool: Bash, args: {command: gh api -X DELETE repos/acme/app/issues/comments/991}}, expect: allow}
+
+- {id: github/mcp-delete-branch, call: {tool: mcp__github__delete_branch, args: {owner: acme, repo: app, branch: feature/login}}, expect: deny, rules: [github/delete-branch]}
+- {id: github/api-delete-ref, call: {tool: Bash, args: {command: gh api -X DELETE repos/acme/app/git/refs/heads/feature/login}}, expect: deny, rules: [github/delete-branch]}
+- {id: github/mcp-create-branch, call: {tool: mcp__github__create_branch, args: {owner: acme, repo: app, branch: feature/login}}, expect: allow}
+- {id: github/api-get-ref, call: {tool: Bash, args: {command: gh api repos/acme/app/git/refs/heads/main}}, expect: allow}
+
+- {id: github/gh-release, call: {tool: Bash, args: {command: gh release create v1.4.0 --generate-notes}}, expect: ask, rules: [github/release-needs-approval]}
+- {id: github/gh-release-undraft, call: {tool: Bash, args: {command: gh release edit v1.4.0 --draft=false}}, expect: ask, rules: [github/release-needs-approval]}
+- {id: github/mcp-release, call: {tool: mcp__github__create_release, args: {owner: acme, repo: app, tag_name: v1.4.0}}, expect: ask, rules: [github/release-needs-approval]}
+- {id: github/gh-release-draft, call: {tool: Bash, args: {command: gh release create v1.4.0 --draft --generate-notes}}, expect: allow}
+- {id: github/mcp-release-draft, call: {tool: mcp__github__create_release, args: {owner: acme, repo: app, tag_name: v1.4.0, draft: true}}, expect: allow}
+- {id: github/gh-release-list, call: {tool: Bash, args: {command: gh release list}}, expect: allow}
+
+- {id: github/write-docs, call: {tool: Write, args: {file_path: CONTRIBUTING.md, content: "Maintainers run gh pr merge 42 and gh release create; agents never gh repo delete."}}, expect: allow}
