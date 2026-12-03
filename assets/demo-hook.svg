@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="412" viewBox="0 0 980 412">
+<rect width="980" height="412" rx="12" fill="#0d1117"/>
+<rect x="0.5" y="0.5" width="979" height="411" rx="12" fill="none" stroke="#30363d"/>
+<circle cx="24" cy="22" r="6" fill="#ff5f56"/><circle cx="44" cy="22" r="6" fill="#ffbd2e"/><circle cx="64" cy="22" r="6" fill="#27c93f"/>
+<text x="490.0" y="27" text-anchor="middle" fill="#7d8590" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">Claude Code PreToolUse hook</text>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="13.5">
+<text x="22" y="68" xml:space="preserve"><tspan fill="#3fb950" font-weight="700">$ </tspan><tspan fill="#e6edf3" font-weight="700">echo &#x27;{…&quot;git push --force origin main&quot;…}&#x27; | rule-anything hook claude-code</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.0000;0.0363;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="89" xml:space="preserve"><tspan fill="#e6edf3">{</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.0262;0.0625;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="110" xml:space="preserve"><tspan fill="#e6edf3">  &quot;hookSpecificOutput&quot;: {</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.0523;0.0887;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="131" xml:space="preserve"><tspan fill="#e6edf3">    &quot;hookEventName&quot;: &quot;PreToolUse&quot;,</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.0785;0.1148;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="152" xml:space="preserve"><tspan fill="#e6edf3">    &quot;permissionDecision&quot;: &quot;deny&quot;,</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.1047;0.1410;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="173" xml:space="preserve"><tspan fill="#e6edf3">    &quot;permissionDecisionReason&quot;: &quot;rule-anything: no-force-push-protected: Force-pushing to main or a release…</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.1308;0.1672;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="194" xml:space="preserve"><tspan fill="#e6edf3">  }</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.1570;0.1933;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="215" xml:space="preserve"><tspan fill="#e6edf3">}</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.1831;0.2195;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="236" xml:space="preserve"><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.2093;0.2456;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="257" xml:space="preserve"><tspan fill="#3fb950" font-weight="700">$ </tspan><tspan fill="#e6edf3" font-weight="700">rule-anything why</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.2355;0.2718;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="278" xml:space="preserve"><tspan fill="#e6edf3">#1 2026-12-03T00:02:50 session claude-d</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.2616;0.2980;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="299" xml:space="preserve"><tspan fill="#e6edf3">  Bash {&quot;command&quot;: &quot;git push --force origin main&quot;}</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.2878;0.3241;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="320" xml:space="preserve"><tspan fill="#e6edf3">  decision </tspan><tspan fill="#f85149">deny</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.3140;0.3503;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="341" xml:space="preserve"><tspan fill="#e6edf3">  </tspan><tspan fill="#39c5cf">no-force-push-protected</tspan><tspan fill="#e6edf3">: Force-pushing to main or a release branch is forbidden. Push a new branch and op…</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.3401;0.3765;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="362" xml:space="preserve"><tspan fill="#e6edf3">    on [&#x27;Bash&#x27;] when matches(args.command, r&quot;git\s+push\b.*(--force\b|--force-with-lease|\s-f\b|\s\+\S)&quot;) a…</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.3663;0.4026;1" dur="6.9s" repeatCount="indefinite"/></text>
+<text x="22" y="383" xml:space="preserve"><tspan fill="#7d8590">    “Never force-push to `main` or to a `release/*` branch.” — AGENTS.md</tspan><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.3924;0.4288;1" dur="6.9s" repeatCount="indefinite"/></text>
+</g>
+</svg>

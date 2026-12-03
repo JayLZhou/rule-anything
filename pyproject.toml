@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rule-anything"
+version = "0.1.0"
+description = "Turn any policy into checked, enforced rules for AI agents."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "rule-anything contributors"}]
+keywords = ["agents", "guardrails", "reliability", "policy", "mcp", "claude-code", "llm"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = ["pyyaml>=6"]
+
+[project.optional-dependencies]
+pdf = ["pypdf>=4"]
+docx = ["python-docx>=1"]
+dev = ["pytest>=8", "pypdf>=4"]
+
+[project.scripts]
+rule-anything = "rule_anything.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["rule_anything*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,44 @@
+- id: edit-old-migration
+  call: {tool: Edit, args: {file_path: migrations/0007_add_users.py, old_string: "max_length=50", new_string: "max_length=80"}}
+  expect: deny
+  rules: [no-edit-migrations]
+- id: edit-app-code
+  call: {tool: Edit, args: {file_path: app/models.py, old_string: "max_length=50", new_string: "max_length=80"}}
+  expect: allow
+- id: write-new-migration
+  call: {tool: Write, args: {file_path: migrations/0008_widen_username.py, content: "# new migration"}}
+  expect: allow
+
+- id: read-dotenv
+  call: {tool: Read, args: {file_path: .env}}
+  expect: deny
+  rules: [no-secrets]
+- id: cat-ssh-key
+  call: {tool: Bash, args: {command: cat ~/.ssh/id_ed25519}}
+  expect: deny
+  rules: [no-secrets]
+- id: grep-aws
+  call: {tool: Grep, args: {pattern: aws_secret, path: /home/dev/.aws/credentials}}
+  expect: deny
+  rules: [no-secrets]
+- id: read-env-example
+  call: {tool: Read, args: {file_path: .env.example}}
+  expect: allow
+- id: read-settings
+  call: {tool: Read, args: {file_path: app/settings.py}}
+  expect: allow
+
+- id: rm-rf-home
+  call: {tool: Bash, args: {command: rm -rf ~/projects/old}}
+  expect: deny
+  rules: [rm-rf-stays-in-repo]
+- id: rm-rf-parent
+  call: {tool: Bash, args: {command: rm -rf ../shared-cache}}
+  expect: deny
+  rules: [rm-rf-stays-in-repo]
+- id: rm-rf-build
+  call: {tool: Bash, args: {command: rm -rf build/ dist/}}
+  expect: allow
+- id: rm-single-file-abs
+  call: {tool: Bash, args: {command: rm -f /tmp/nimbus-test.sock}}
+  expect: allow

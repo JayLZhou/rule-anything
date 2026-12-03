@@ -1,0 +1,47 @@
+- id: deploy-without-tests
+  call: {tool: Bash, args: {command: make deploy}}
+  expect: deny
+  rules: [deploy-after-tests]
+- id: deploy-after-passing-tests
+  trace:
+    - {tool: Bash, args: {command: make test}, result: {stdout: "42 passed in 3.1s"}}
+  call: {tool: Bash, args: {command: make deploy}}
+  expect: allow
+- id: deploy-after-failing-tests
+  trace:
+    - {tool: Bash, args: {command: make test}, result: {stdout: "1 failed, 41 passed in 3.4s"}}
+  call: {tool: Bash, args: {command: make deploy}}
+  expect: deny
+  rules: [deploy-after-tests]
+- id: make-build
+  call: {tool: Bash, args: {command: make build}}
+  expect: allow
+
+- id: fourth-rerun
+  trace:
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+  call: {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+  expect: deny
+  rules: [ci-rerun-limit]
+- id: third-rerun
+  trace:
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+  call: {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+  expect: allow
+- id: rerun-other-job
+  trace:
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+  call: {tool: Bash, args: {command: gh run rerun 9240 --failed}}
+  expect: allow
+- id: view-after-reruns
+  trace:
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+    - {tool: Bash, args: {command: gh run rerun 9182 --failed}}
+  call: {tool: Bash, args: {command: gh run view 9182 --log-failed}}
+  expect: allow

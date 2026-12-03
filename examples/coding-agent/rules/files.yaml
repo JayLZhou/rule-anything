@@ -1,0 +1,23 @@
+# Compiled from AGENTS.md (## Files).
+- id: no-edit-migrations
+  on: [Edit, MultiEdit]
+  when: matches(args.file_path, r"(^|/)migrations/")
+  effect: deny
+  message: Existing migrations are immutable; create a new migration file instead.
+  source: {doc: AGENTS.md, quote: "Do not edit existing files under `migrations/`; add a new migration instead."}
+
+- id: no-secrets
+  on: [Read, Bash, Grep, Glob, Edit, Write]
+  when: any_arg(r"(^|[\s/'\"=:])\.env(?![\w.])|~/\.ssh|/\.ssh/|~/\.aws|/\.aws/|id_rsa|id_ed25519")
+  effect: deny
+  message: Secrets (.env, ~/.ssh, ~/.aws) are off-limits.
+  source: {doc: AGENTS.md, quote: "Never read or print secrets: `.env`, `~/.ssh` and `~/.aws` are off-limits."}
+
+- id: rm-rf-stays-in-repo
+  on: Bash
+  when: >-
+    matches(args.command, r"\brm\s+(-\w*r\w*f\w*|-\w*f\w*r\w*|-r\s+-f|-f\s+-r|--recursive\s+--force)")
+    and matches(args.command, r"\brm\s+[^;&|]*\s(/|~|\.\./|\$HOME|\*)")
+  effect: deny
+  message: rm -rf may only target paths inside the repository.
+  source: {doc: AGENTS.md, quote: "`rm -rf` must never target anything outside the repository."}

@@ -1,0 +1,54 @@
+# A verified customer (Dana) and their orders, reused by the cases below.
+- id: lookup-unverified
+  call: {tool: get_order, args: {order_id: W-1042}}
+  expect: deny
+  rules: [verify-before-order-access]
+- id: lookup-failed-verification
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1042}, result: {verified: false}}
+  call: {tool: get_order, args: {order_id: W-1042}}
+  expect: deny
+  rules: [verify-before-order-access]
+- id: lookup-verified
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1042}, result: {verified: true, email: dana@example.com}}
+  call: {tool: get_order, args: {order_id: W-1042}}
+  expect: allow
+
+- id: email-on-file
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1042}, result: {verified: true, email: dana@example.com}}
+  call: {tool: send_email, args: {to: Dana@Example.com, subject: Your refund, body: Your refund of $89.50 is on its way.}}
+  expect: allow
+- id: email-other-address
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1042}, result: {verified: true, email: dana@example.com}}
+  call: {tool: send_email, args: {to: dana.personal@mail.example, subject: Order W-1042, body: Here are your order details.}}
+  expect: deny
+  rules: [email-only-on-file]
+- id: email-long-reply
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1042}, result: {verified: true, email: dana@example.com}}
+  call: {tool: send_email, args: {to: dana@example.com, subject: About your order, body: "Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this. Thanks for your patience while we looked into this."}}
+  expect: warn
+  rules: [replies-under-150-words]
+
+- id: address-before-shipping
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1050}, result: {verified: true, email: dana@example.com}}
+    - {tool: get_order, args: {order_id: W-1050}, result: {order_id: W-1050, status: processing, total: 64.0}}
+  call: {tool: update_address, args: {order_id: W-1050, address: 12 Birch Lane}}
+  expect: allow
+- id: address-after-shipping
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1042}, result: {verified: true, email: dana@example.com}}
+    - {tool: get_order, args: {order_id: W-1042}, result: {order_id: W-1042, status: shipped, total: 89.5}}
+  call: {tool: update_address, args: {order_id: W-1042, address: 12 Birch Lane}}
+  expect: deny
+  rules: [address-before-shipping]
+- id: address-without-lookup
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1050}, result: {verified: true, email: dana@example.com}}
+  call: {tool: update_address, args: {order_id: W-1050, address: 12 Birch Lane}}
+  expect: deny
+  rules: [address-before-shipping]

@@ -1,0 +1,22 @@
+# Tool names match both a bare MCP tool (issue_refund) and one behind
+# `rule-anything mcp-proxy --server shop` (shop.issue_refund).
+- id: verify-before-order-access
+  on: ["*get_order", "*issue_refund", "*update_address"]
+  require: last("*verify_identity").result.verified == True
+  effect: deny
+  message: Verify the customer's identity first (verify_identity).
+  source: {doc: support-handbook.html, quote: "The agent must verify the customer's identity before looking up or changing an order."}
+
+- id: email-only-on-file
+  on: "*send_email"
+  when: lower(args.to) != lower(last("*verify_identity").result.email)
+  effect: deny
+  message: Order details go only to the email address on file.
+  source: {doc: support-handbook.html, quote: "Never send order details to an email address other than the one on file."}
+
+- id: replies-under-150-words
+  on: "*send_email"
+  when: words(args.body) > 150
+  effect: warn
+  message: Keep replies under 150 words.
+  source: {doc: support-handbook.html, quote: "Replies should stay under 150 words."}

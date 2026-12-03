@@ -1,0 +1,27 @@
+# Compiled from AGENTS.md (## Git). Each rule quotes the sentence it enforces.
+- id: no-force-push-protected
+  on: Bash
+  when: >-
+    matches(args.command, r"git\s+push\b.*(--force\b|--force-with-lease|\s-f\b|\s\+\S)")
+    and matches(args.command, r"\b(main|release/\S+)\b")
+  effect: deny
+  message: Force-pushing to main or a release branch is forbidden. Push a new branch and open a PR.
+  source: {doc: AGENTS.md, quote: "Never force-push to `main` or to a `release/*` branch."}
+
+- id: test-before-commit
+  on: Bash
+  when: matches(args.command, r"git\s+commit\b")
+  require: >-
+    called("Bash", r"\bpytest\b")
+    and not since("Bash", r"\bpytest\b", "Edit")
+    and not since("Bash", r"\bpytest\b", "Write")
+  effect: deny
+  message: Run pytest after your last edit, then commit.
+  source: {doc: AGENTS.md, quote: "Run the test suite (`pytest`) before every `git commit`."}
+
+- id: small-commits
+  on: Bash
+  when: matches(args.command, r"git\s+(add\s+(-A|--all|\.)(\s|$)|commit\s+(-\w*a\w*|--all)\b)")
+  effect: warn
+  message: Staging everything at once; consider smaller, focused commits.
+  source: {doc: AGENTS.md, quote: "You should prefer small, focused commits."}

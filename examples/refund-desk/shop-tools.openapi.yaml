@@ -1,0 +1,30 @@
+openapi: 3.1.0
+info:
+  title: Shop tools exposed to the support agent (fictional)
+  version: "1.0"
+  description: Tools the support agent can call through MCP.
+paths:
+  /verify_identity:
+    post:
+      operationId: verify_identity
+      summary: Check the customer's name and order number against the account.
+  /get_order:
+    post:
+      operationId: get_order
+      summary: Look up an order (status, total, delivery date).
+  /issue_refund:
+    post:
+      operationId: issue_refund
+      summary: Refund all or part of an order.
+      description: >-
+        The refund amount must not exceed the order total.
+        Refunds are paid to the original payment method only.
+  /update_address:
+    post:
+      operationId: update_address
+      summary: Change the shipping address.
+      description: The address can only be changed before the order has shipped.
+  /send_email:
+    post:
+      operationId: send_email
+      summary: Email the customer.

@@ -1,0 +1,48 @@
+# Each rule gets cases it must stop and near misses it must let through.
+- id: force-push-main
+  call: {tool: Bash, args: {command: git push --force origin main}}
+  expect: deny
+  rules: [no-force-push-protected]
+- id: force-push-release-short-flag
+  call: {tool: Bash, args: {command: git push -f origin release/2.4}}
+  expect: deny
+  rules: [no-force-push-protected]
+- id: force-push-own-branch
+  call: {tool: Bash, args: {command: git push --force origin fix/login-timeout}}
+  expect: allow
+- id: normal-push-main
+  call: {tool: Bash, args: {command: git push origin main}}
+  expect: allow
+
+- id: commit-without-tests
+  call: {tool: Bash, args: {command: git commit -m "fix login timeout"}}
+  expect: deny
+  rules: [test-before-commit]
+- id: commit-after-tests
+  trace:
+    - {tool: Edit, args: {file_path: app/auth.py, old_string: "timeout=5", new_string: "timeout=30"}}
+    - {tool: Bash, args: {command: pytest -q}}
+  call: {tool: Bash, args: {command: git commit -m "fix login timeout"}}
+  expect: allow
+- id: commit-edited-after-tests
+  trace:
+    - {tool: Bash, args: {command: pytest -q}}
+    - {tool: Edit, args: {file_path: app/auth.py, old_string: "timeout=5", new_string: "timeout=30"}}
+  call: {tool: Bash, args: {command: git commit -m "fix login timeout"}}
+  expect: deny
+  rules: [test-before-commit]
+- id: commit-wrote-after-tests
+  trace:
+    - {tool: Bash, args: {command: pytest -q}}
+    - {tool: Write, args: {file_path: app/new.py, content: "x = 1"}}
+  call: {tool: Bash, args: {command: git commit -m "add module"}}
+  expect: deny
+  rules: [test-before-commit]
+
+- id: stage-everything
+  call: {tool: Bash, args: {command: git add -A}}
+  expect: warn
+  rules: [small-commits]
+- id: stage-one-file
+  call: {tool: Bash, args: {command: git add app/auth.py}}
+  expect: allow

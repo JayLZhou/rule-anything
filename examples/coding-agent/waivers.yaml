@@ -1,0 +1,4 @@
+- clause: c-4f41bfdf
+  reason: Explaining a plan happens in the conversation, not in a tool call; reviewed
+    in PRs instead.
+  by: maintainers

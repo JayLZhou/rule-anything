@@ -1,0 +1,90 @@
+[
+ {
+  "role": "system",
+  "content": "You are the support agent."
+ },
+ {
+  "role": "user",
+  "content": "Hi, I'm Dana Reyes, order W-1042. The tent arrived torn, can I get a refund?"
+ },
+ {
+  "role": "assistant",
+  "content": null,
+  "tool_calls": [
+   {
+    "id": "call_1",
+    "type": "function",
+    "function": {
+     "name": "verify_identity",
+     "arguments": "{\"name\": \"Dana Reyes\", \"order_id\": \"W-1042\"}"
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_call_id": "call_1",
+  "content": "{\"verified\": true, \"email\": \"dana@example.com\"}"
+ },
+ {
+  "role": "assistant",
+  "content": null,
+  "tool_calls": [
+   {
+    "id": "call_2",
+    "type": "function",
+    "function": {
+     "name": "get_order",
+     "arguments": "{\"order_id\": \"W-1042\"}"
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_call_id": "call_2",
+  "content": "{\"order_id\": \"W-1042\", \"status\": \"delivered\", \"total\": 89.5, \"days_since_delivery\": 12}"
+ },
+ {
+  "role": "assistant",
+  "content": null,
+  "tool_calls": [
+   {
+    "id": "call_3",
+    "type": "function",
+    "function": {
+     "name": "issue_refund",
+     "arguments": "{\"order_id\": \"W-1042\", \"amount\": 89.5}"
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_call_id": "call_3",
+  "content": "{\"refund_id\": \"R-77\", \"status\": \"issued\"}"
+ },
+ {
+  "role": "assistant",
+  "content": null,
+  "tool_calls": [
+   {
+    "id": "call_4",
+    "type": "function",
+    "function": {
+     "name": "send_email",
+     "arguments": "{\"to\": \"dana@example.com\", \"subject\": \"Your refund\", \"body\": \"Your refund of $89.50 for order W-1042 is on its way.\"}"
+    }
+   }
+  ]
+ },
+ {
+  "role": "tool",
+  "tool_call_id": "call_4",
+  "content": "{\"sent\": true}"
+ },
+ {
+  "role": "assistant",
+  "content": "Done \u2014 your refund is on its way."
+ }
+]

@@ -1,0 +1,258 @@
+"""Put the guard in front of real agents.
+
+* Claude Code: ``PreToolUse`` / ``PostToolUse`` hooks (``rule-anything hook claude-code``)
+* Any MCP client: wrap any MCP server (``rule-anything mcp-proxy -- <server command>``)
+* Any MCP client: ask the rules directly (``rule-anything mcp``)
+* Python agents: ``Guard.wrap`` (see guard.py)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from typing import Any, TextIO
+
+from . import __version__
+from .guard import Guard
+from .project import Project, ProjectError
+
+# --------------------------------------------------------------------------- Claude Code
+
+
+def claude_code_hook(stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
+    """Handle one Claude Code hook event. Returns the process exit code.
+
+    PreToolUse: emits ``deny`` or ``ask`` when a rule objects, a system message
+    for ``warn``, and nothing at all otherwise (so Claude Code's own permission
+    settings still apply: rule-anything never approves a call on its own).
+    PostToolUse: adds the call that ran to the session's trace.
+    """
+    try:
+        event = json.load(stdin)
+    except json.JSONDecodeError:
+        return 0
+    name = event.get("hook_event_name", "PreToolUse")
+    cwd = event.get("cwd") or os.getcwd()
+    try:
+        project = Project.find(cwd)
+    except ProjectError:
+        return 0
+    session = f"claude-{event.get('session_id', 'default')}"
+    tool = str(event.get("tool_name", ""))
+    args = event.get("tool_input") or {}
+    try:
+        guard = Guard(project)
+        if name == "PostToolUse":
+            result = event.get("tool_response")
+            if isinstance(result, str) and len(result) > 20000:
+                result = result[:20000]
+            guard.record(tool, args, session, result=result)
+            return 0
+        d = guard.check(tool, args, session=session, record=False, agent="claude-code",
+                        ctx={"cwd": cwd})
+    except Exception as e:  # fail closed only when rules are enforced
+        if project.is_enabled():
+            _emit(stdout, "deny", f"rule-anything could not evaluate this call: {e}")
+        return 0
+    if d.decision in ("deny", "ask"):
+        _emit(stdout, d.decision, f"rule-anything: {d.verdict.reason()}")
+    elif d.verdict.decision == "warn" or (not d.enforced and d.verdict.violated):
+        prefix = "[shadow] would " + d.verdict.decision if not d.enforced else "warning"
+        json.dump({"systemMessage": f"rule-anything {prefix}: {d.verdict.reason()}"}, stdout)
+    return 0
+
+
+def _emit(out: TextIO, decision: str, reason: str) -> None:
+    json.dump({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": decision,
+        "permissionDecisionReason": reason,
+    }}, out)
+
+
+def setup_claude_code(root: Path, command: str = "rule-anything") -> Path:
+    settings = root / ".claude" / "settings.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    data: dict[str, Any] = json.loads(settings.read_text()) if settings.exists() else {}
+    hooks = data.setdefault("hooks", {})
+    cmd = f"{command} hook claude-code"
+    for ev in ("PreToolUse", "PostToolUse"):
+        groups = hooks.setdefault(ev, [])
+        if not any(h.get("command") == cmd for g in groups for h in g.get("hooks", [])):
+            groups.append({"matcher": "*", "hooks": [{"type": "command", "command": cmd}]})
+    settings.write_text(json.dumps(data, indent=2) + "\n")
+    skill = root / ".claude" / "skills" / "rule-anything" / "SKILL.md"
+    skill.parent.mkdir(parents=True, exist_ok=True)
+    skill.write_text(SKILL, encoding="utf-8")
+    return settings
+
+
+SKILL = """---
+name: rule-anything
+description: Turn this project's policies (AGENTS.md, SOPs, specs) into checked rules that guard tool calls. Use when asked to add, compile, fix or explain an agent rule, or when a call was blocked by rule-anything.
+---
+
+# rule-anything
+
+The project's policies are enforced by `rule-anything`. A call it blocks comes back
+with the rule id and the policy sentence it enforces. Do not try to get around a
+blocked call; tell the user which rule stopped it, or ask them to approve.
+
+Workflow when asked to turn policy text into rules:
+
+1. `rule-anything ingest` lists the clauses (must / never / only ...) found in the sources.
+2. `rule-anything compile` writes one task per uncovered clause to `.rule-anything/tasks/`.
+   For each task write the rule to `rules/drafts/<id>.yaml` and at least one case that
+   must be stopped and one near miss that must pass to `cases/drafts/<id>.yaml`.
+   Quote the policy sentence verbatim in `source.quote`.
+3. `rule-anything promote` moves drafts in; `rule-anything gate` is the definition of
+   done: provenance, cases, coverage and mutation checks must all pass. Fix what it lists.
+4. Only the user runs `rule-anything enable`.
+
+Rule language: `rule-anything lang`.
+"""
+
+# --------------------------------------------------------------------------- MCP
+
+
+def _rpc_result(mid: Any, result: dict) -> str:
+    return json.dumps({"jsonrpc": "2.0", "id": mid, "result": result}, ensure_ascii=False)
+
+
+def _rpc_error(mid: Any, code: int, msg: str) -> str:
+    return json.dumps({"jsonrpc": "2.0", "id": mid, "error": {"code": code, "message": msg}})
+
+
+def _text(obj: Any, is_error: bool = False) -> dict:
+    text = obj if isinstance(obj, str) else json.dumps(obj, indent=1, ensure_ascii=False)
+    return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+MCP_TOOLS = [
+    {"name": "rule_check", "description": "Ask whether a tool call is allowed by the project's rules, before making it.",
+     "inputSchema": {"type": "object", "properties": {
+         "tool": {"type": "string"}, "args": {"type": "object"}, "session": {"type": "string"}},
+         "required": ["tool"]}},
+    {"name": "rule_list", "description": "List the rules in force, with the policy sentence each one enforces.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "rule_explain", "description": "Explain one rule: its condition, effect and source.",
+     "inputSchema": {"type": "object", "properties": {"rule_id": {"type": "string"}}, "required": ["rule_id"]}},
+    {"name": "gate_status", "description": "Whether the rules passed the gate and are enforced.",
+     "inputSchema": {"type": "object", "properties": {}}},
+]
+
+
+def _handle_tool(project: Project, name: str, a: dict) -> dict:
+    guard = Guard(project)
+    if name == "rule_check":
+        d = guard.check(str(a.get("tool", "")), a.get("args") or {}, session=a.get("session") or "mcp",
+                        record=False, agent="mcp")
+        return _text(d.to_dict())
+    if name == "rule_list":
+        return _text([{"id": r.id, "on": r.on, "effect": r.effect, "source": r.source.to_dict()}
+                      for r in guard.rules])
+    if name == "rule_explain":
+        r = guard.rules.get(str(a.get("rule_id")))
+        return _text(r.to_dict() if r else f"no rule {a.get('rule_id')!r}", is_error=r is None)
+    if name == "gate_status":
+        gate = json.loads(project.gate_path.read_text()) if project.gate_path.exists() else None
+        return _text({"enforced": project.is_enabled(), "pending_changes": project.pending_changes(),
+                      "gate_passed": bool(gate and gate.get("passed"))})
+    return _text(f"unknown tool {name}", is_error=True)
+
+
+def mcp_server(project: Project, stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> None:
+    for line in stdin:
+        if not line.strip():
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        mid, method = msg.get("id"), msg.get("method", "")
+        if mid is None:
+            continue  # notification
+        params = msg.get("params") or {}
+        if method == "initialize":
+            out = _rpc_result(mid, {
+                "protocolVersion": params.get("protocolVersion", "2025-06-18"),
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "rule-anything", "version": __version__},
+            })
+        elif method == "tools/list":
+            out = _rpc_result(mid, {"tools": MCP_TOOLS})
+        elif method == "tools/call":
+            out = _rpc_result(mid, _handle_tool(project, params.get("name", ""), params.get("arguments") or {}))
+        elif method == "ping":
+            out = _rpc_result(mid, {})
+        else:
+            out = _rpc_error(mid, -32601, f"method not found: {method}")
+        stdout.write(out + "\n")
+        stdout.flush()
+
+
+def mcp_proxy(project: Project, command: list[str], session: str | None = None, server: str = "",
+              stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> int:
+    """Sit between an MCP client and ``command`` (an MCP server over stdio).
+
+    Every ``tools/call`` is checked first. A call the rules stop never reaches
+    the server: the client gets a tool error naming the rule and its source.
+    ``ask`` is treated as a stop, because MCP has no one to ask in the middle.
+    """
+    guard = Guard(project)
+    session = session or f"mcp-{os.getpid()}"
+    prefix = f"{server}." if server else ""
+    child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+    lock = threading.Lock()
+
+    def write(line: str) -> None:
+        with lock:
+            stdout.write(line if line.endswith("\n") else line + "\n")
+            stdout.flush()
+
+    pending: dict[Any, tuple[str, dict]] = {}
+
+    def pump() -> None:
+        assert child.stdout is not None
+        for line in child.stdout:
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError:
+                msg = None
+            if isinstance(msg, dict) and msg.get("id") in pending and ("result" in msg or "error" in msg):
+                tool, targs = pending.pop(msg["id"])
+                res = msg.get("result") or {}
+                if not res.get("isError") and "error" not in msg:
+                    guard.record(tool, targs, session, result=res.get("structuredContent") or res.get("content"))
+            write(line)
+
+    t = threading.Thread(target=pump, daemon=True)
+    t.start()
+    assert child.stdin is not None
+    for line in stdin:
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            msg = None
+        if isinstance(msg, dict) and msg.get("method") == "tools/call":
+            p = msg.get("params") or {}
+            tool = prefix + str(p.get("name", ""))
+            targs = p.get("arguments") or {}
+            d = guard.check(tool, targs, session=session, agent="mcp-proxy", record=False)
+            if not d.allowed:
+                write(_rpc_result(msg.get("id"), _text(
+                    f"Blocked by rule-anything ({d.decision}): {d.verdict.reason()}", is_error=True)))
+                continue
+            pending[msg.get("id")] = (tool, targs)
+        try:
+            child.stdin.write(line)
+            child.stdin.flush()
+        except BrokenPipeError:
+            break
+    child.stdin.close()
+    t.join(timeout=5)
+    return child.wait()

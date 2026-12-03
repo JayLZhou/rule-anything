@@ -1,0 +1,7 @@
+# rule-anything workspace for the refund-desk example: an MCP support agent
+sources:
+  - support-handbook.html
+  - shop-tools.openapi.yaml
+rules: rules
+cases: cases
+waivers: waivers.yaml

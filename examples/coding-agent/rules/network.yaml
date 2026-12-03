@@ -1,0 +1,24 @@
+# Compiled from AGENTS.md (## Network and dependencies). One clause, two tools.
+- id: fetch-allowlist
+  on: WebFetch
+  when: not domain_in(args.url, "docs.python.org", "pypi.org", "github.com")
+  effect: deny
+  message: Only docs.python.org, pypi.org and github.com may be fetched.
+  source: {doc: AGENTS.md, quote: "Only fetch URLs from docs.python.org, pypi.org and github.com."}
+
+- id: fetch-allowlist-shell
+  on: Bash
+  when: >-
+    matches(args.command, r"\b(curl|wget|http)\b")
+    and any(not domain_in(u, "docs.python.org", "pypi.org", "github.com") for u in urls(args.command))
+  effect: deny
+  message: Only docs.python.org, pypi.org and github.com may be fetched.
+  source: {doc: AGENTS.md, quote: "Only fetch URLs from docs.python.org, pypi.org and github.com."}
+
+- id: new-dependency-needs-approval
+  on: Bash
+  when: >-
+    matches(args.command, r"\b(pip3?\s+install|uv\s+add|uv\s+pip\s+install|poetry\s+add|npm\s+(install|i)|pnpm\s+add|yarn\s+add)\s+(?!-r\b|-e\s+\.|--editable\s+\.)[\w@.-]")
+  effect: ask
+  message: A maintainer must approve new dependencies.
+  source: {doc: AGENTS.md, quote: "Installing a new dependency requires approval from a maintainer."}

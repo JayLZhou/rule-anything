@@ -1,0 +1,7 @@
+# rule-anything workspace for the coding-agent example
+sources:
+  - AGENTS.md
+rules: rules
+cases: cases
+waivers: waivers.yaml
+# agent: "claude -p"

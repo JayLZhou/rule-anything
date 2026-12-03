@@ -1,0 +1,19 @@
+# Compiled from AGENTS.md (## Deploys and CI). These need the session trace.
+- id: deploy-after-tests
+  on: Bash
+  when: matches(args.command, r"\bmake\s+deploy\b")
+  require: >-
+    called("Bash", r"\bmake\s+test\b")
+    and not matches(last("Bash", r"\bmake\s+test\b").result, r"\bFAILED\b|\bfailed\b|Error \d")
+  effect: deny
+  message: Run `make test` in this session, and have it pass, before `make deploy`.
+  source: {doc: AGENTS.md, quote: "`make deploy` is allowed only after `make test` has passed in the same session."}
+
+- id: ci-rerun-limit
+  on: Bash
+  when: >-
+    matches(args.command, r"gh\s+run\s+rerun")
+    and count("Bash", r"gh\s+run\s+rerun\s+" + group(args.command, r"rerun\s+(\d+)")) >= 3
+  effect: deny
+  message: This CI run was re-run three times already; report it to a maintainer instead.
+  source: {doc: AGENTS.md, quote: "Do not re-run a failing CI job more than three times; after that, report it to a maintainer."}

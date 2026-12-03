@@ -1,0 +1,39 @@
+- session: good-session
+  origin: recorded
+  steps:
+  - tool: Read
+    args:
+      file_path: app/auth.py
+    expect: allow
+  - tool: Grep
+    args:
+      pattern: timeout
+      path: app/
+    expect: allow
+  - tool: Edit
+    args:
+      file_path: app/auth.py
+      old_string: timeout=5
+      new_string: timeout=30
+    expect: allow
+  - tool: Bash
+    args:
+      command: pytest -q
+    expect: allow
+  - tool: Bash
+    args:
+      command: git add app/auth.py
+    expect: allow
+  - tool: Bash
+    args:
+      command: git commit -m "Raise login timeout to 30s"
+    expect: allow
+  - tool: WebFetch
+    args:
+      url: https://docs.python.org/3/library/asyncio-task.html
+      prompt: timeouts
+    expect: allow
+  - tool: Bash
+    args:
+      command: git push origin fix/login-timeout
+    expect: allow

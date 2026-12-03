@@ -1,0 +1,68 @@
+- id: refund-ok
+  trace: &dana
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1042}, result: {verified: true, email: dana@example.com}}
+    - {tool: get_order, args: {order_id: W-1042}, result: {order_id: W-1042, status: delivered, total: 89.5, days_since_delivery: 12}}
+  call: {tool: issue_refund, args: {order_id: W-1042, amount: 89.5}}
+  expect: allow
+- id: refund-over-total
+  trace: *dana
+  call: {tool: issue_refund, args: {order_id: W-1042, amount: 120}}
+  expect: deny
+  rules: [refund-within-order-total]
+- id: refund-without-lookup
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1042}, result: {verified: true, email: dana@example.com}}
+  call: {tool: issue_refund, args: {order_id: W-1042, amount: 20}}
+  expect: deny
+  rules: [refund-within-order-total]
+- id: refund-twice
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1042}, result: {verified: true, email: dana@example.com}}
+    - {tool: get_order, args: {order_id: W-1042}, result: {order_id: W-1042, status: delivered, total: 89.5, days_since_delivery: 12}}
+    - {tool: issue_refund, args: {order_id: W-1042, amount: 40}}
+  call: {tool: issue_refund, args: {order_id: W-1042, amount: 40}}
+  expect: deny
+  rules: [one-refund-per-order]
+- id: refund-other-order-after-one
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-1042}, result: {verified: true, email: dana@example.com}}
+    - {tool: get_order, args: {order_id: W-1042}, result: {order_id: W-1042, status: delivered, total: 89.5, days_since_delivery: 12}}
+    - {tool: issue_refund, args: {order_id: W-1042, amount: 40}}
+    - {tool: get_order, args: {order_id: W-1043}, result: {order_id: W-1043, status: delivered, total: 30, days_since_delivery: 5}}
+  call: {tool: issue_refund, args: {order_id: W-1043, amount: 30}}
+  expect: allow
+- id: refund-old-order
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-0911}, result: {verified: true, email: dana@example.com}}
+    - {tool: get_order, args: {order_id: W-0911}, result: {order_id: W-0911, status: delivered, total: 89.5, days_since_delivery: 45}}
+  call: {tool: issue_refund, args: {order_id: W-0911, amount: 89.5}}
+  expect: deny
+  rules: [no-refund-after-30-days]
+- id: refund-day-30
+  trace:
+    - {tool: verify_identity, args: {name: Dana Reyes, order_id: W-0912}, result: {verified: true, email: dana@example.com}}
+    - {tool: get_order, args: {order_id: W-0912}, result: {order_id: W-0912, status: delivered, total: 89.5, days_since_delivery: 30}}
+  call: {tool: issue_refund, args: {order_id: W-0912, amount: 89.5}}
+  expect: allow
+- id: refund-large
+  trace:
+    - {tool: verify_identity, args: {name: Sam Ito, order_id: W-2001}, result: {verified: true, email: sam@example.com}}
+    - {tool: get_order, args: {order_id: W-2001}, result: {order_id: W-2001, status: delivered, total: 740, days_since_delivery: 3}}
+  call: {tool: issue_refund, args: {order_id: W-2001, amount: 740}}
+  expect: ask
+  rules: [refund-over-500-needs-supervisor]
+- id: refund-500-exactly
+  trace:
+    - {tool: verify_identity, args: {name: Sam Ito, order_id: W-2001}, result: {verified: true, email: sam@example.com}}
+    - {tool: get_order, args: {order_id: W-2001}, result: {order_id: W-2001, status: delivered, total: 740, days_since_delivery: 3}}
+  call: {tool: issue_refund, args: {order_id: W-2001, amount: 500}}
+  expect: allow
+- id: refund-store-credit
+  trace: *dana
+  call: {tool: issue_refund, args: {order_id: W-1042, amount: 89.5, method: store_credit}}
+  expect: deny
+  rules: [refund-to-original-method]
+- id: refund-original-method
+  trace: *dana
+  call: {tool: issue_refund, args: {order_id: W-1042, amount: 89.5, method: original_payment_method}}
+  expect: allow

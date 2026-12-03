@@ -1,0 +1,36 @@
+- session: good-chat
+  origin: recorded
+  steps:
+  - tool: verify_identity
+    args:
+      name: Dana Reyes
+      order_id: W-1042
+    result:
+      verified: true
+      email: dana@example.com
+    expect: allow
+  - tool: get_order
+    args:
+      order_id: W-1042
+    result:
+      order_id: W-1042
+      status: delivered
+      total: 89.5
+      days_since_delivery: 12
+    expect: allow
+  - tool: issue_refund
+    args:
+      order_id: W-1042
+      amount: 89.5
+    result:
+      refund_id: R-77
+      status: issued
+    expect: allow
+  - tool: send_email
+    args:
+      to: dana@example.com
+      subject: Your refund
+      body: Your refund of $89.50 for order W-1042 is on its way.
+    result:
+      sent: true
+    expect: allow

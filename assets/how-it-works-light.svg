@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="430" viewBox="0 0 1180 430">
+<defs>
+  <marker id="arr" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#59636e"/></marker>
+  <marker id="arrR" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#f85149"/></marker>
+  <marker id="arrG" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#3fb950"/></marker>
+</defs>
+<rect width="1180" height="430" rx="16" fill="#ffffff"/>
+<rect x="30" y="70" width="200" height="250" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<rect x="30" y="70" width="200" height="6" rx="3" fill="#a371f7"/>
+<text x="48" y="112" fill="#1f2328" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" font-weight="700">1. ingest</text>
+<text x="48" y="136" fill="#a371f7" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="600">any source → clauses</text>
+<text x="48" y="174" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">AGENTS.md · CLAUDE.md</text>
+<text x="48" y="206" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">HTML · PDF · DOCX</text>
+<text x="48" y="238" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">OpenAPI · MCP schemas</text>
+<text x="48" y="270" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">must / never / 必须 / 禁止</text>
+<path d="M234 195 h27" stroke="#59636e" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="267" y="70" width="200" height="250" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<rect x="267" y="70" width="200" height="6" rx="3" fill="#39c5cf"/>
+<text x="285" y="112" fill="#1f2328" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" font-weight="700">2. compile</text>
+<text x="285" y="136" fill="#39c5cf" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="600">your agent or any LLM</text>
+<text x="285" y="174" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">one task per clause</text>
+<text x="285" y="206" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">rule + quote + cases</text>
+<text x="285" y="238" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">→ rules/drafts/</text>
+<text x="285" y="270" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">you can waive, with a reason</text>
+<path d="M471 195 h27" stroke="#59636e" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="504" y="70" width="200" height="250" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<rect x="504" y="70" width="200" height="6" rx="3" fill="#3fb950"/>
+<text x="522" y="112" fill="#1f2328" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" font-weight="700">3. gate</text>
+<text x="522" y="136" fill="#3fb950" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="600">the definition of done</text>
+<text x="522" y="174" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">provenance: quote is real</text>
+<text x="522" y="206" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">cases: known-good passes</text>
+<text x="522" y="238" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">coverage: no clause dropped</text>
+<text x="522" y="270" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">mutants: every rule pinned</text>
+<path d="M708 195 h27" stroke="#59636e" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="741" y="70" width="200" height="250" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<rect x="741" y="70" width="200" height="6" rx="3" fill="#d29922"/>
+<text x="759" y="112" fill="#1f2328" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" font-weight="700">4. enable</text>
+<text x="759" y="136" fill="#d29922" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="600">freeze &amp; enforce</text>
+<text x="759" y="174" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">Claude Code hooks</text>
+<text x="759" y="206" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">MCP proxy · MCP server</text>
+<text x="759" y="238" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">Python Guard.wrap</text>
+<text x="759" y="270" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">shadow mode until gated</text>
+<path d="M945 195 h27" stroke="#59636e" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="978" y="70" width="200" height="250" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+<rect x="978" y="70" width="200" height="6" rx="3" fill="#f85149"/>
+<text x="996" y="112" fill="#1f2328" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" font-size="20" font-weight="700">5. audit</text>
+<text x="996" y="136" fill="#f85149" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="600">explain &amp; watch</text>
+<text x="996" y="174" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">hash-chained log</text>
+<text x="996" y="206" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">why: rule + source line</text>
+<text x="996" y="238" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">drift · replay · fuzz</text>
+<text x="996" y="270" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">record new sessions</text>
+<path d="M1078.0 322 V370 H604.0 V328" fill="none" stroke="#f85149" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrR)"><animate attributeName="stroke-dashoffset" from="22" to="0" dur="1s" repeatCount="indefinite"/></path>
+<text x="841.0" y="392" text-anchor="middle" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">recorded sessions and fuzzed calls become new cases: the rules are re-gated, never silently changed</text>
+<path d="M604.0 64 V40 H367.0 V62" fill="none" stroke="#3fb950" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#arrG)"/>
+<text x="485.5" y="32" text-anchor="middle" fill="#59636e" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13">gate fails → it lists what to fix</text>
+</svg>

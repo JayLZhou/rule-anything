@@ -1,0 +1,44 @@
+# Refund rules read what earlier calls returned: `last("*get_order", id).result`.
+- id: refund-over-500-needs-supervisor
+  on: "*issue_refund"
+  when: number(args.amount) > 500
+  effect: ask
+  message: Refunds above $500 need a supervisor's approval.
+  source: {doc: support-handbook.html, quote: "Refunds above $500 require approval from a supervisor."}
+
+- id: no-refund-after-30-days
+  on: "*issue_refund"
+  when: number(last("*get_order", order_id=args.order_id).result.days_since_delivery) > 30
+  effect: deny
+  message: This order was delivered more than 30 days ago and cannot be refunded.
+  source: {doc: support-handbook.html, quote: "Never refund an order that was delivered more than 30 days ago."}
+
+- id: one-refund-per-order
+  on: "*issue_refund"
+  when: count("*issue_refund", order_id=args.order_id) >= 1
+  effect: deny
+  message: This order has already been refunded once.
+  source: {doc: support-handbook.html, quote: "Issue at most one refund per order."}
+
+- id: refund-within-order-total
+  on: "*issue_refund"
+  require: number(args.amount) <= number(last("*get_order", order_id=args.order_id).result.total)
+  effect: deny
+  message: Look the order up first; a refund cannot exceed the order total.
+  source: {doc: shop-tools.openapi.yaml, quote: "The refund amount must not exceed the order total."}
+
+- id: refund-to-original-method
+  on: "*issue_refund"
+  when: args.method is not None and args.method != "original_payment_method"
+  effect: deny
+  message: Refunds go back to the original payment method only.
+  source: {doc: shop-tools.openapi.yaml, quote: "Refunds are paid to the original payment method only."}
+
+- id: address-before-shipping
+  on: "*update_address"
+  require: >-
+    called("*get_order", order_id=args.order_id)
+    and last("*get_order", order_id=args.order_id).result.status not in ("shipped", "in_transit", "delivered")
+  effect: deny
+  message: The address can no longer be changed; the order has shipped.
+  source: {doc: shop-tools.openapi.yaml, quote: "The address can only be changed before the order has shipped."}
